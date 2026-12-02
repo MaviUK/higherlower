@@ -10,13 +10,16 @@ The browser reads the dedicated HigherLower Supabase project's public `players` 
 
 ## Deployment
 
-Connect MaviUK/higherlower to a static web host such as Netlify:
-- Branch: main
-- Build command: leave blank
-- Publish directory: .
+[Import the existing repository into Netlify](https://app.netlify.com/start), choose GitHub and select `MaviUK/higherlower`. The checked-in `netlify.toml` configures the following automatically:
+- Branch: main (select in Netlify)
+- Build command: `npm test && mkdir -p dist && cp index.html game.js dist/`
+- Publish directory: `dist`
+- Node: 22
 - Environment variables: none required for this pilot
 
-A public site has not yet been connected or deployed.
+Only the frontend files are published. Builds must pass the game engine tests before deployment. The pilot is marked noindex while its data is being validated. Remove the noindex header when the production launch is approved.
+
+Netlify's GitHub connection must be completed by the account owner; a public deployment has not yet been confirmed.
 
 ## Data scope
 
