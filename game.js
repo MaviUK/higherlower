@@ -29,8 +29,15 @@ export function nextRound(players, mode, used, previous=null, rng=Math.random) {
   };
   const continued = previous ? options([previous]) : [];
   if(continued.length) return pick(continued,rng);
-  const fresh=options(players);
-  return fresh.length ? pick(fresh,rng) : null;
+  // Avoid allocating every possible pair when the catalogue grows to 300+ players.
+  const anchors=players.slice();
+  while(anchors.length) {
+    const i=Math.floor(rng()*anchors.length);
+    const anchor=anchors.splice(i,1)[0];
+    const fresh=options([anchor]);
+    if(fresh.length) return pick(fresh,rng);
+  }
+  return null;
 }
 export function isCorrect(round, guess) {
   if(!round || !["higher","lower"].includes(guess)) return false;
