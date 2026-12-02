@@ -41,6 +41,13 @@ A separate draft cohort of 300 players has been inserted into Supabase, using 11
 `scripts/import_players.py` reproduces the aggregation from a lawfully obtained CSV; it writes draft-only SQL to stdout and never publishes players. The raw source and generated SQL are deliberately not committed. Public reuse rights for the third-party source have not been established. Before publishing, confirm permissions, independently reconcile statistics and resolve overlaps with the existing 15 pilot records. The pilot remains public in the meantime. Wins, draws, losses, caps, height and weight still require a suitable source.
 
 
+
+### Match outcome reconciliation (2 December 2026)
+
+Joined 212,240 appearance rows to 7,600 final scores (380 matches in each season from 2006/07 to 2025/26). The 300 candidate players accounted for 77,763 appearance rows, with no duplicate player-match keys. For 285 of 300 players, the individual match appearances and season totals agree both in total and for every club-season; their wins, draws and losses have been written to the private draft records. The remaining 15 have one extra match appearance each in 2008/09 or 2009/10. Their W/D/L remains NULL and the specific discrepancies are recorded in source_notes. No statistics were adjusted to force agreement. The source itself notes some differences between season-stat appearances and match line-ups; these require independent review. This reconciliation is internal source consistency, not an independent accuracy or reuse-rights audit.
+
+Source snapshots: appearances_lean.csv blob `4ed78b77caee5fc00a89353f620d2c3cf4c906be`; matches.csv blob `eb8c443fb477e11cceed2bdf15143a995b9718c4`. The draft-only `scripts/import_outcomes.py` reproduces the calculation from the CSVs. It outputs reviewed SQL and discrepancy diagnostics without changing the database itself. The Python reproduction has not yet been executed against the entire source; the completed database import used the same join and reconciliation in JavaScript.
+
 ## Roadmap
 
 1. Agree a reproducible top-300 selection rule (proposed: appearances during the period, with deterministic tie-breaks), obtain an appropriately reusable source, reconcile records and populate all supported fields.
