@@ -19,7 +19,7 @@ The browser reads the dedicated HigherLower Supabase project's public `players` 
 
 Only the frontend files are published. Builds must pass the game engine tests before deployment. The pilot is marked noindex while its data is being validated. Remove the noindex header when the production launch is approved.
 
-Netlify's GitHub connection must be completed by the account owner; a public deployment has not yet been confirmed.
+The initial production deployment is ready at https://cheery-basbousa-f94165.netlify.app (temporary Netlify name). The live browser interaction still needs to be checked.
 
 ## Data scope
 
@@ -33,6 +33,13 @@ Pilot sources:
 The remaining columns support yellow and red cards, wins/draws/losses, clean sheets, senior international caps, height in centimetres and weight in kilograms. Unknown values are NULL, not zero. Biography metrics need a separately dated authoritative source. A category appears only when at least two players have different recorded values; ties are skipped. Player images and club badges are not included pending appropriate usage rights.
 
 The database migration in supabase/migrations mirrors the applied migration. The starter records are in the connected database, not a bulk third-party dataset committed to the repository.
+
+### Draft top-300 import (2 December 2026)
+
+A separate draft cohort of 300 players has been inserted into Supabase, using 11,023 player-club-season rows across 20 seasons from the PL-History-Dashboard project (source blob `9466c62de5e95e9eac6ca81f88d7ef82aa921ef6`). Ranking is by appearances within the period, then minutes played, then source player ID. Every candidate has appearances, goals, assists, minutes, yellow cards, red cards and clean sheets. The imported rows use stable `pl-<source-id>` slugs and are invisible to public API callers. There were no duplicate player-season-club keys or missing fields in the selected source rows. This is structural validation, not an independent accuracy audit.
+
+`scripts/import_players.py` reproduces the aggregation from a lawfully obtained CSV; it writes draft-only SQL to stdout and never publishes players. The raw source and generated SQL are deliberately not committed. Public reuse rights for the third-party source have not been established. Before publishing, confirm permissions, independently reconcile statistics and resolve overlaps with the existing 15 pilot records. The pilot remains public in the meantime. Wins, draws, losses, caps, height and weight still require a suitable source.
+
 
 ## Roadmap
 
