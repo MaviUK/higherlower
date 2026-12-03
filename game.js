@@ -72,11 +72,123 @@ export function formatValue(value,metric) {
   const digits=perGame?2:1;
   return new Intl.NumberFormat("en-GB",{minimumFractionDigits:perGame?2:fixedOne?1:0,maximumFractionDigits:digits}).format(value)+(metric==="win_percentage"?"%":"");
 }
+const RANK_API="https://stayxudhioyzpcpdaqwh.supabase.co/functions/v1/ranked-leaderboard";
+export const validNickname=name=>typeof name==="string"&&name===name.trim()&&/^[A-Za-z0-9][A-Za-z0-9 _-]{1,23}$/.test(name);
 function mount() {
   const $=id=>document.getElementById(id);
   const label=key=>METRICS.find(([k])=>k===key)?.[1] || key;
   const initial=name=>name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase();
   let players=[], mode="mixed", score=0, best=0, round=null, used=new Set(), phase="loading";
+  let ranked=false, runId=null, rankedQuestion=null, pendingQuestion=null, pendingGuess=null, busy=false, boardVersion=0;
+  const tokenKey="higherlower-ranked-token-v1", nameKey="higherlower-ranked-name-v1";
+  let guestToken=null, guestName="";
+  try{guestToken=localStorage.getItem(tokenKey);guestName=localStorage.getItem(nameKey)||"";}catch{}
+  if(!/^[0-9a-f]{64}$/.test(guestToken||"")){guestToken=null;guestName="";}
+  $("nickname").value=guestName;
+  if(guestName)$("nickname").readOnly=true;
+  const errors={invalid_profile:"Choose a valid nickname.",name_taken:"That nickname is taken. Choose another.",name_locked:"This browser already has a registered nickname.",slow_down:"Please try again in a moment.",run_expired:"This run has expired. Start a new ranked game.",round_answered:"This question has already been answered. Start a new ranked game.",no_questions:"Ranked questions are unavailable."};
+  async function rankedApi(action,params={}) {
+    const res=await fetch(RANK_API,{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify({action,...params}),signal:AbortSignal.timeout(15000)});
+    const data=await res.json();
+    if(!res.ok||data?.error){const err=new Error(errors[data?.error]||"Leaderboard is temporarily unavailable.");err.code=data?.error;throw err;}
+    return data;
+  }
+  async function refreshBoard(){
+    const version=++boardVersion;
+    $("board-status").textContent="Loading leaderboard…";
+    try{
+      const entries=await rankedApi("board");
+      if(version!==boardVersion)return;
+      if(!Array.isArray(entries))throw Error("Invalid leaderboard");
+      const tbody=$("board-rows");tbody.replaceChildren();
+      for(const entry of entries){
+        const row=document.createElement("tr");
+        if(guestName&&entry.nickname.toLowerCase()===guestName.toLowerCase())row.className="mine";
+        for(const value of [entry.rank,entry.nickname,entry.score]){
+          const cell=document.createElement("td");cell.textContent=String(value);row.append(cell);
+        }
+        tbody.append(row);
+      }
+      $("board-table").hidden=!entries.length;
+      $("board-status").textContent=entries.length?"Highest streak first. Equal scores are ordered by who reached them first.":"No scores yet. Be the first on the leaderboard!";
+    }catch{if(version===boardVersion)$("board-status").textContent="Could not load leaderboard. Tap Refresh to try again.";}
+  }
+  function lockControls(active){
+    busy=active;$("rank-start").disabled=active;
+    $("practice-start").disabled=active;$("mode").disabled=active||ranked;
+    for(const id of ["next","again","restart"])$(id).disabled=active;
+  }
+  function showRankedQuestion(q){
+    rankedQuestion=q;pendingQuestion=null;pendingGuess=null;phase="guess";
+    $("category").textContent=label(q.metric);
+    $("category").previousElementSibling.textContent=BIO.has(q.metric)?"Compare their player profiles":"Compare their Premier League";
+    $("left-name").textContent=q.a_name;$("right-name").textContent=q.b_name;
+    $("left-initials").textContent=initial(q.a_name);$("right-initials").textContent=initial(q.b_name);
+    $("left-value").textContent=formatValue(q.a_value,q.metric);$("right-value").textContent="?";
+    $("left-label").textContent=label(q.metric);$("right-label").textContent=label(q.metric);
+    $("next").hidden=true;$("again").hidden=true;$("restart").hidden=false;setButtons(true);showFeedback("");
+  }
+  async function startRanked(){
+    if(busy)return;
+    const nickname=$("nickname").value.trim();
+    if(!validNickname(nickname)){$("rank-note").textContent=errors.invalid_profile;return;}
+    if(!guestToken){
+      guestToken=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");
+    }
+    // Save ownership token and chosen name before sending. Retry the same profile on lost responses.
+    try{localStorage.setItem(tokenKey,guestToken);localStorage.setItem(nameKey,nickname);}catch{
+      $("rank-note").textContent="Enable browser storage to save a ranked profile. Practice is still available.";return;
+    }
+    lockControls(true);setButtons(false);$("rank-note").textContent="Starting ranked game…";
+    try{
+      const data=await rankedApi("start",{token:guestToken,nickname});
+      guestName=data.nickname;try{localStorage.setItem(nameKey,guestName);}catch{}
+      $("nickname").value=guestName;$("nickname").readOnly=true;
+      ranked=true;mode="mixed";$("mode").value="mixed";runId=data.run_id;score=data.score;best=data.best;
+      $("practice-start").hidden=false;$("rank-start").textContent="New ranked game";
+      $("rank-note").textContent="Ranked as "+guestName+". Best streak saves automatically on this browser.";
+      $("game").hidden=false;updateScores();showRankedQuestion(data.question);refreshBoard();
+    }catch(e){
+      if(e.code==="name_taken"&&!guestName){try{localStorage.removeItem(nameKey);}catch{}$("nickname").readOnly=false;}
+      $("rank-note").textContent=e.message||"Could not start ranked play.";
+      if(phase==="guess"){
+        if(pendingGuess){$("higher").disabled=pendingGuess!=="higher";$("lower").disabled=pendingGuess!=="lower";}
+        else setButtons(true);
+      }
+    }finally{lockControls(false);}
+  }
+  async function rankedAnswer(guess){
+    if(busy||phase!=="guess"||!rankedQuestion)return;
+    if(pendingGuess&&pendingGuess!==guess)return;
+    pendingGuess=guess;lockControls(true);setButtons(false);showFeedback("Checking answer…");
+    try{
+      const data=await rankedApi("answer",{token:guestToken,run_id:runId,round_id:rankedQuestion.id,guess});
+      $("right-value").textContent=formatValue(data.revealed_value,rankedQuestion.metric);
+      score=data.score;best=data.best;updateScores();pendingGuess=null;pendingQuestion=data.next_question;
+      phase=data.finished?"finished":"revealed";
+      if(data.finished){$("again").hidden=false;$("restart").hidden=true;$("next").hidden=true;showFeedback(data.correct?"All questions completed! Final streak: "+score+".":"Game over! Your streak: "+score+". Best: "+best+".",data.correct?"good":"bad");}
+      else{$("next").hidden=false;showFeedback(data.new_best?"Correct! New public personal best: "+best+".":"Correct! Keep the streak going.","good");}
+      if(data.new_best||data.finished)refreshBoard();
+    }catch(e){
+      if(["run_expired","round_answered","invalid_profile","invalid_answer"].includes(e.code)){
+        phase="finished";$("again").hidden=false;$("restart").hidden=true;showFeedback(e.message,"bad");
+      }else{
+        showFeedback("Answer not confirmed. Tap the same answer to retry.","bad");
+        $("higher").disabled=guess!=="higher";$("lower").disabled=guess!=="lower";
+      }
+    }finally{lockControls(false);}
+  }
+  function practice(){
+    if(busy)return;
+    ranked=false;runId=null;pendingGuess=null;pendingQuestion=null;
+    $("mode").disabled=false;$("practice-start").hidden=true;$("rank-start").textContent="Play ranked";
+    $("rank-note").textContent="Practice mode · scores stay on this device. Select Play ranked to join the public leaderboard.";start();
+  }
+  $("rank-start").addEventListener("click",startRanked);
+  $("nickname").addEventListener("keydown",e=>{if(e.key==="Enter"&&!$("rank-start").disabled)startRanked();});
+  $("practice-start").addEventListener("click",practice);
+  $("board-refresh").addEventListener("click",refreshBoard);
+  refreshBoard();
   const readBest=()=>{try{const x=Number(localStorage.getItem("higherlower-pilot-best-v1-"+mode));return Number.isSafeInteger(x)&&x>=0?x:0;}catch{return 0;}};
   const saveBest=()=>{try{localStorage.setItem("higherlower-pilot-best-v1-"+mode,String(best));}catch{/* storage may be disabled */}};
   function updateScores() {$("score").textContent=score;$("best").textContent=best;}
@@ -97,8 +209,9 @@ function mount() {
     $("left-label").textContent=label(metric);$("right-label").textContent=label(metric);
     setButtons(true);$("next").hidden=true;$("again").hidden=true;$("restart").hidden=false;showFeedback("");
   }
-  function start() {mode=$("mode").value;score=0;best=readBest();used=new Set();updateScores();display();}
+  function start() {if(ranked)return startRanked();mode=$("mode").value;score=0;best=readBest();used=new Set();updateScores();display();}
   function answer(guess) {
+    if(ranked)return rankedAnswer(guess);
     if(phase!=="guess"||!round)return;
     phase="revealed";setButtons(false);
     $("right-value").textContent=formatValue(round.b[round.metric],round.metric);
@@ -112,7 +225,7 @@ function mount() {
   }
   $("higher").addEventListener("click",()=>answer("higher"));
   $("lower").addEventListener("click",()=>answer("lower"));
-  $("next").addEventListener("click",()=>{if(phase==="revealed")display(round.b);});
+  $("next").addEventListener("click",()=>{if(phase==="revealed"){if(ranked&&pendingQuestion)showRankedQuestion(pendingQuestion);else if(!ranked)display(round.b);}});
   $("again").addEventListener("click",start);$("restart").addEventListener("click",start);
   $("mode").addEventListener("change",start);
   async function load(){
@@ -131,7 +244,7 @@ function mount() {
       $("mode").replaceChildren(new Option("Mixed statistics","mixed"),...metrics.map(([k,v])=>new Option(v,k)));
       const pilot=players.some(p=>p.data_status==="pilot");
       $("dataset").textContent=(pilot?"Pilot dataset":"Player dataset")+" · "+players.length+" players · 2006/07–2025/26 · personal best on this device";
-      $("status").hidden=true;$("game").hidden=false;$("mode").disabled=false;start();
+      $("status").hidden=true;$("game").hidden=false;$("mode").disabled=false;$("rank-start").disabled=false;start();
     } catch(error) {
       console.error(error);$("load-message").textContent="Player statistics are temporarily unavailable. Please try again.";$("retry").hidden=false;
     }
