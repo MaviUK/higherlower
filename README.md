@@ -60,9 +60,13 @@ The ranked mixed-statistics pilot uses Supabase Edge Functions and server-owned 
 
 The interface uses a cream, black and red Swiss-inspired editorial layout, oversized condensed typography and sharp modular player cards. On wide screens the game and public leaderboard appear side by side; on narrow screens the game remains first and rankings follow. Correct and incorrect answers have distinct visual states and readable feedback; a network failure is not treated as an incorrect guess. The result animation respects reduced-motion preferences. Existing ranked-play endpoints, guest identities, practice modes and scoring rules are unchanged.
 
+## Daily challenge
+
+A separate 10-question mixed-statistics streak challenge uses an immutable shared deck generated on first play of each Europe/London calendar date. Each existing guest nickname has one resumable attempt per day; the first wrong answer ends it, or it ends at 10 correct. The leaderboard is separate from all-time records. Old attempts are retained, and daily scores reset by UK date, including British Summer Time. Guest token identity is browser-local, so multiple identities and looking up public answers remain possible. Database tests verified identical decks, retry safety, one attempt, isolation from all-time, and UK midnight boundaries.
+
 ## Roadmap
 
 1. Agree a reproducible top-300 selection rule (proposed: appearances during the period, with deterministic tie-breaks), obtain an appropriately reusable source, reconcile records and populate all supported fields.
 2. Add player metadata and licensed photos where available.
-3. Introduce server-generated rounds and server-validated score submission with a shared leaderboard, daily challenges and abuse controls. Ranked pilot leaderboard implemented; practice scores stay local. Daily challenges and stronger abuse controls remain future work.
+3. Introduce server-generated rounds and server-validated score submission with a shared leaderboard, daily challenges and abuse controls. Ranked pilot leaderboard implemented; practice scores stay local. Daily challenge implemented; stronger abuse controls remain future work.
 4. Deploy and run end-to-end browser tests against the live API and site.
