@@ -97,3 +97,16 @@ test("achievement rendering uses server-owned awards, deduplicates known codes a
  assert.equal(achievementState({peak_streak:-5,consecutive_days:20}).peak,0);
  assert.equal(achievementState({consecutive_days:20}).days,7);
 });
+
+import {parseChallengeId,friendResult} from "../game.js";
+test("challenge links accept only UUIDs and never expose provisional scores",()=>{
+ const id="12345678-1234-4321-8234-123456789ABC";
+ assert.equal(parseChallengeId(id),id.toLowerCase());assert.equal(parseChallengeId(null),null);
+ for(const invalid of ["<script>","../abc","https://example.com",id+"x"])assert.equal(parseChallengeId(invalid),null);
+ const players=[{slot:1,nickname:"Host",finished:true,score:8},{slot:2,nickname:"Guest",finished:false,score:6}];
+ assert.deepEqual(friendResult({state:"playing",players}).players.map(p=>p.score),[null,null]);
+ const complete=friendResult({state:"complete",winner_slot:1,players:[players[0],{...players[1],finished:true}]});
+ assert.equal(complete.title,"Host wins!");assert.deepEqual(complete.players.map(p=>p.score),[8,6]);assert.equal(complete.players[0].winner,true);
+ assert.equal(friendResult({state:"complete",winner_slot:0,players}).title,"It's a draw!");
+ assert.equal(friendResult({state:"waiting",players:[players[0]]}).players[1].joined,false);
+});
