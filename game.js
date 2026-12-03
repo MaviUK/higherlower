@@ -74,6 +74,23 @@ export function formatValue(value,metric) {
 }
 const RANK_API="https://stayxudhioyzpcpdaqwh.supabase.co/functions/v1/ranked-leaderboard";
 export const validNickname=name=>typeof name==="string"&&name===name.trim()&&/^[A-Za-z0-9][A-Za-z0-9 _-]{1,23}$/.test(name);
+export const ACHIEVEMENTS=[
+  ["debut","⚽","Debut","First correct answer",1],
+  ["on_fire","🔥","On Fire","5 consecutive correct answers",5],
+  ["clinical","🎯","Clinical","10 consecutive correct answers",10],
+  ["world_class","⭐","World Class","25 consecutive correct answers",25],
+  ["legend","👑","Legend","50 consecutive correct answers",50],
+  ["centurion","💯","Centurion","100 consecutive correct answers",100],
+  ["perfect_day","🏆","Perfect Day","Complete the daily challenge with 10/10",null],
+  ["regular","📅","Regular","Answer on 7 consecutive UK calendar days",null]
+];
+export function achievementState(data,previousCodes=null){
+  const known=new Set(ACHIEVEMENTS.map(a=>a[0]));
+  const earned=new Map((Array.isArray(data?.earned)?data.earned:[]).filter(x=>x&&known.has(x.code)&&typeof x.unlocked_at==="string").map(x=>[x.code,x.unlocked_at]));
+  const safeInt=(value,max)=>Number.isInteger(value)&&value>=0?Math.min(value,max):0;
+  return {earned,peak:safeInt(data?.peak_streak,1000),days:safeInt(data?.consecutive_days,7),
+    newlyEarned:previousCodes===null?[]:[...earned.keys()].filter(code=>!previousCodes.has(code))};
+}
 function mount() {
   const $=id=>document.getElementById(id);
   const label=key=>METRICS.find(([k])=>k===key)?.[1] || key;
@@ -93,6 +110,67 @@ function mount() {
     if(!res.ok||data?.error){const err=new Error(errors[data?.error]||"Leaderboard is temporarily unavailable.");err.code=data?.error;throw err;}
     return data;
   }
+  let achievementRequest=0, achievementCodes=null, achievementIdentity=null, pendingAchievementRefresh=false, achievementBusy=false;
+  function renderAchievements(state=null){
+    const grid=$("achievement-grid");grid.replaceChildren();
+    for(const [code,symbol,name,requirement,threshold] of ACHIEVEMENTS){
+      const card=document.createElement("article");card.className="achievement-card";
+      const unlocked=state?.earned.has(code);card.dataset.state=unlocked?"earned":state?"locked":"unknown";
+      const icon=document.createElement("span");icon.className="achievement-symbol";icon.setAttribute("aria-hidden","true");icon.textContent=symbol;
+      const title=document.createElement("h3");title.textContent=name;
+      const rule=document.createElement("p");rule.textContent=requirement;
+      const detail=document.createElement("p");detail.className="achievement-state";
+      if(unlocked){
+        const date=new Date(state.earned.get(code));
+        detail.textContent="Unlocked"+(Number.isFinite(date.getTime())?" · "+new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"Europe/London"}).format(date):"");
+      }else if(state){
+        detail.textContent=threshold!==null?Math.min(state.peak,threshold)+"/"+threshold+" · Locked":code==="regular"?state.days+"/7 days · Locked":"Locked";
+      }else detail.textContent="Not checked";
+      card.append(icon,title,rule,detail);grid.append(card);
+    }
+    $("achievement-count").textContent=(state?state.earned.size:"—")+" / "+ACHIEVEMENTS.length;
+    $("achievement-progress").hidden=!state;
+    if(state){
+      $("achievement-track").setAttribute("aria-valuenow",String(state.earned.size));
+      $("achievement-fill").style.width=(state.earned.size/ACHIEVEMENTS.length*100)+"%";
+      $("achievement-streak").textContent="Best competitive streak: "+state.peak+" · Consecutive playing days: "+state.days+"/7";
+    }
+  }
+  async function refreshAchievements(){
+    if(!guestToken){
+      $("achievement-status").textContent="Choose a nickname and play ranked or daily mode to begin collecting badges.";
+      return;
+    }
+    if(achievementBusy){pendingAchievementRefresh=true;return;}
+    achievementBusy=true;pendingAchievementRefresh=false;
+    const request=++achievementRequest, identity=guestToken;
+    if(achievementIdentity!==identity){achievementIdentity=identity;achievementCodes=null;}
+    $("achievement-refresh").disabled=true;
+    $("achievement-status").textContent="Loading your trophy cabinet…";
+    try{
+      const data=await rankedApi("achievements",{token:identity});
+      if(request!==achievementRequest||identity!==guestToken)return;
+      if(!Array.isArray(data.earned)||typeof data.nickname!=="string")throw Error("Invalid achievement response");
+      const state=achievementState(data,achievementCodes);
+      achievementCodes=new Set(state.earned.keys());
+      renderAchievements(state);
+      $("achievement-status").textContent=data.nickname+" · "+state.earned.size+" of "+ACHIEVEMENTS.length+" badges unlocked";
+      if(state.newlyEarned.length){
+        const titles=ACHIEVEMENTS.filter(a=>state.newlyEarned.includes(a[0])).map(a=>a[1]+" "+a[2]);
+        $("achievement-notice-text").textContent="Achievement unlocked: "+titles.join(" · ");
+        $("achievement-notice").hidden=false;
+      }
+    }catch(error){
+      if(request===achievementRequest)$("achievement-status").textContent=error.code==="invalid_profile"?"Start a ranked or daily game to create your trophy cabinet.":"Could not load achievements. Tap Refresh to try again.";
+    }finally{
+      achievementBusy=false;$("achievement-refresh").disabled=false;
+      if(pendingAchievementRefresh){pendingAchievementRefresh=false;refreshAchievements();}
+    }
+  }
+  $("achievement-refresh").addEventListener("click",refreshAchievements);
+  $("achievement-dismiss").addEventListener("click",()=>{$("achievement-notice").hidden=true;});
+  renderAchievements();
+  if(guestToken)refreshAchievements();
   async function refreshBoard(){
     const version=++boardVersion;
     $("board-status").textContent="Loading leaderboard…";
@@ -153,7 +231,7 @@ function mount() {
       ranked=true;daily=wantDaily;dailyDay=data.day||"";mode="mixed";$("mode").value="mixed";runId=data.run_id;score=data.score;best=data.best;
        $("practice-start").hidden=false;$("rank-start").textContent=daily?"Play ranked":"New ranked game";
       $("rank-note").textContent=daily?"Daily challenge as "+guestName+". One attempt; progress resumes if you return.":"Ranked as "+guestName+". Best streak saves automatically on this browser.";
-      $("game").hidden=false;updateScores();selectBoard(daily?"daily":"all");
+      $("game").hidden=false;updateScores();selectBoard(daily?"daily":"all");refreshAchievements();
       if(data.finished){phase="finished";setButtons(false);$("next").hidden=true;$("again").hidden=true;$("restart").hidden=true;$("category").textContent="Daily challenge complete";$("category").previousElementSibling.textContent="Today's result";$("left-name").textContent=guestName;$("right-name").textContent="Your score";$("left-initials").textContent=initial(guestName);$("right-initials").textContent="10";$("left-value").textContent=score;$("right-value").textContent="/10";$("left-label").textContent="Correct answers";$("right-label").textContent="Maximum";delete $("game").dataset.outcome;showFeedback("You have already played today. Return after midnight UK time.","good");dailyProgress();}
       else showRankedQuestion(data.question);
     }catch(e){
@@ -178,6 +256,7 @@ function mount() {
       if(data.finished){$("again").hidden=daily;$("restart").hidden=true;$("next").hidden=true;showFeedback(daily?"Daily challenge complete: "+score+"/10. Return tomorrow.":data.correct?"All questions completed! Final streak: "+score+".":"Game over! Your streak: "+score+". Best: "+best+".",data.correct?"good":"bad");}
       else{$("next").hidden=false;showFeedback(daily?"Correct! "+score+"/10.":data.new_best?"Correct! New public personal best: "+best+".":"Correct! Keep the streak going.","good");}
       if(data.correct||data.finished)refreshBoard();
+      refreshAchievements();
     }catch(e){
       if(["run_expired","round_answered","invalid_profile","invalid_answer","daily_expired","daily_finished"].includes(e.code)){
         phase="finished";$("again").hidden=daily;$("restart").hidden=true;dailyProgress();showFeedback(e.message,"bad");
