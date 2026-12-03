@@ -10,6 +10,10 @@ Deno.serve(async req=>{
   const b=JSON.parse(raw);if(!b||typeof b!=="object")return send({error:"invalid_request"},400);
   let fn:string,params:Record<string,unknown>;
   if(b.action==="board"||b.action==="daily_board"){fn=b.action==="board"?"hl_ranked_board":"hl_daily_board";params={};}
+  else if(b.action==="friend_status"){
+   if(typeof b.challenge_id!=="string"||!uuid.test(b.challenge_id))return send({error:"invalid_request"},400);
+   fn="hl_friend_status";params={p_challenge_id:b.challenge_id};
+  }
   else if(b.action==="period_board"){
    if(!["weekly","monthly"].includes(b.period))return send({error:"invalid_period"},400);
    fn="hl_period_board";params={p_period:b.period};
@@ -18,12 +22,22 @@ Deno.serve(async req=>{
    if(typeof b.token!=="string"||! /^[0-9a-f]{64}$/.test(b.token))return send({error:"invalid_profile"},400);
    const p_token_hash=await hash(b.token);
    if(b.action==="achievements"){fn="hl_achievement_status";params={p_token_hash};}
+   else if(b.action==="friend_create"||b.action==="friend_join"){
+    if(typeof b.nickname!=="string"||! /^[A-Za-z0-9][A-Za-z0-9 _-]{1,23}$/.test(b.nickname)||b.nickname.trim()!==b.nickname)return send({error:"invalid_profile"},400);
+    if(b.action==="friend_create"){
+     if(typeof b.request_id!=="string"||!uuid.test(b.request_id))return send({error:"invalid_request"},400);
+     fn="hl_friend_create";params={p_token_hash,p_nickname:b.nickname,p_request_id:b.request_id};
+    }else{
+     if(typeof b.challenge_id!=="string"||!uuid.test(b.challenge_id))return send({error:"invalid_request"},400);
+     fn="hl_friend_join";params={p_token_hash,p_nickname:b.nickname,p_challenge_id:b.challenge_id};
+    }
+   }
    else if(b.action==="start"||b.action==="daily_start"){
     if(typeof b.nickname!=="string"||! /^[A-Za-z0-9][A-Za-z0-9 _-]{1,23}$/.test(b.nickname)||b.nickname.trim()!==b.nickname)return send({error:"invalid_profile"},400);
     fn=b.action==="daily_start"?"hl_start_daily":"hl_start_ranked";params={p_token_hash,p_nickname:b.nickname};
-   }else if(b.action==="answer"||b.action==="daily_answer"){
+   }else if(b.action==="answer"||b.action==="daily_answer"||b.action==="friend_answer"){
     if(typeof b.run_id!=="string"||!uuid.test(b.run_id)||typeof b.round_id!=="string"||!uuid.test(b.round_id)||!["higher","lower"].includes(b.guess))return send({error:"invalid_answer"},400);
-    fn=b.action==="daily_answer"?"hl_answer_daily":"hl_answer_ranked";params={p_token_hash,p_run_id:b.run_id,p_round_id:b.round_id,p_guess:b.guess};
+    fn=b.action==="friend_answer"?"hl_friend_answer":b.action==="daily_answer"?"hl_answer_daily":"hl_answer_ranked";params={p_token_hash,p_run_id:b.run_id,p_round_id:b.round_id,p_guess:b.guess};
    }else return send({error:"invalid_action"},400);
   }
   const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
