@@ -9,16 +9,16 @@ Deno.serve(async req=>{
   const raw=await req.text();if(raw.length>2048)return send({error:"too_large"},413);
   const b=JSON.parse(raw);if(!b||typeof b!=="object")return send({error:"invalid_request"},400);
   let fn:string,params:Record<string,unknown>;
-  if(b.action==="board"){fn="hl_ranked_board";params={};}
+  if(b.action==="board"||b.action==="daily_board"){fn=b.action==="board"?"hl_ranked_board":"hl_daily_board";params={};}
   else {
    if(typeof b.token!=="string"||! /^[0-9a-f]{64}$/.test(b.token))return send({error:"invalid_profile"},400);
    const p_token_hash=await hash(b.token);
-   if(b.action==="start"){
+   if(b.action==="start"||b.action==="daily_start"){
     if(typeof b.nickname!=="string"||! /^[A-Za-z0-9][A-Za-z0-9 _-]{1,23}$/.test(b.nickname)||b.nickname.trim()!==b.nickname)return send({error:"invalid_profile"},400);
-    fn="hl_start_ranked";params={p_token_hash,p_nickname:b.nickname};
-   }else if(b.action==="answer"){
+    fn=b.action==="daily_start"?"hl_start_daily":"hl_start_ranked";params={p_token_hash,p_nickname:b.nickname};
+   }else if(b.action==="answer"||b.action==="daily_answer"){
     if(typeof b.run_id!=="string"||!uuid.test(b.run_id)||typeof b.round_id!=="string"||!uuid.test(b.round_id)||!["higher","lower"].includes(b.guess))return send({error:"invalid_answer"},400);
-    fn="hl_answer_ranked";params={p_token_hash,p_run_id:b.run_id,p_round_id:b.round_id,p_guess:b.guess};
+    fn=b.action==="daily_answer"?"hl_answer_daily":"hl_answer_ranked";params={p_token_hash,p_run_id:b.run_id,p_round_id:b.round_id,p_guess:b.guess};
    }else return send({error:"invalid_action"},400);
   }
   const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
