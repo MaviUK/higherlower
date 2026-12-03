@@ -48,6 +48,10 @@ Joined 212,240 appearance rows to 7,600 final scores (380 matches in each season
 
 Source snapshots: appearances_lean.csv blob `4ed78b77caee5fc00a89353f620d2c3cf4c906be`; matches.csv blob `eb8c443fb477e11cceed2bdf15143a995b9718c4`. The draft-only `scripts/import_outcomes.py` reproduces the calculation from the CSVs. It outputs reviewed SQL and discrepancy diagnostics without changing the database itself. The Python reproduction has not yet been executed against the entire source; the completed database import used the same join and reconciliation in JavaScript.
 
+## Approved question categories
+
+Do not use player age, date of birth or number of clubs as higher/lower questions. Dates of birth and club history may remain reference metadata. The approved performance ratios are wins divided by appearances (percentage, one decimal place), goals per appearance (two decimals), assists per appearance (two decimals) and minutes per appearance (one decimal). Compare the displayed rounded values and skip ties. Missing numerator values or a zero/missing appearance count exclude that ratio for the player. Senior international goals are also supported when populated. There are 18 supported categories in total, with modes enabled only when sufficient comparable published records exist.
+
 ## Roadmap
 
 1. Agree a reproducible top-300 selection rule (proposed: appearances during the period, with deterministic tie-breaks), obtain an appropriately reusable source, reconcile records and populate all supported fields.
