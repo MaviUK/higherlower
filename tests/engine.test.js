@@ -81,3 +81,19 @@ test("ranked nicknames are validated without exposing HTML",()=>{
   for(const name of ["Fan 123","Gunners_99","A-B"])assert.equal(validNickname(name),true);
   for(const name of ["A"," x","x ","<img>","a".repeat(25),"\nUser","User@example.com"])assert.equal(validNickname(name),false);
 });
+
+import {ACHIEVEMENTS,achievementState} from "../game.js";
+test("achievement rendering uses server-owned awards, deduplicates known codes and tracks new unlocks",()=>{
+ const input={earned:[{code:"debut",unlocked_at:"2026-12-03T19:00:00Z"},{code:"debut",unlocked_at:"2026-12-03T19:00:00Z"},{code:"not_real",unlocked_at:"x"}],peak_streak:5,consecutive_days:2};
+ assert.equal(ACHIEVEMENTS.length,8);
+ assert.equal(new Set(ACHIEVEMENTS.map(x=>x[0])).size,8);
+ const state=achievementState(input,new Set());
+ assert.equal(state.earned.size,1);
+ assert.deepEqual(state.newlyEarned,["debut"]);
+ assert.equal(state.peak,5);assert.equal(state.days,2);
+ assert.equal(state.earned.has("on_fire"),false);
+ assert.deepEqual(achievementState(input,new Set(["debut"])).newlyEarned,[]);
+ assert.deepEqual(achievementState(input).newlyEarned,[]);
+ assert.equal(achievementState({peak_streak:-5,consecutive_days:20}).peak,0);
+ assert.equal(achievementState({consecutive_days:20}).days,7);
+});
