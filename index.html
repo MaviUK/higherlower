@@ -164,14 +164,81 @@ footer a { grid-row: 1; grid-column: 2; color: var(--red); text-underline-offset
   .vs { top: 54px; width: 26px; height: 26px; }
 }
 
+
+/* Matchday editorial layout: game first, live rankings alongside. */
+.header-tools { display: flex; align-items: center; gap: clamp(14px,3vw,32px); }
+.header-tools nav { display: flex; align-items: center; gap: 18px; }
+.header-tools nav a { color: var(--ink); text-decoration: none; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; border-bottom: 1px solid currentColor; }
+.header-tools nav a:hover { color: var(--red); }
+.intro { grid-template-columns: minmax(0,2fr) minmax(0,1fr); gap: 10px 24px; padding: 24px 0 26px; }
+.intro h1 { font-size: clamp(48px,7.7vw,105px); line-height: .88; }
+.intro h1 span { display: inline; }
+.intro p { font-size: clamp(14px,1.5vw,18px); }
+.workspace { display: grid; grid-template-columns: minmax(0,1.9fr) minmax(280px,1fr); align-items: start; gap: clamp(22px,3.4vw,42px); border-top: 3px solid var(--ink); }
+.play-column { min-width: 0; scroll-margin-top: 14px; }
+.play-column .rank-panel { border-top: 0; padding: 15px 0; }
+.rank-panel[aria-label="Ranked play"] { grid-template-columns: minmax(0,1fr); gap: 7px; }
+.rank-panel[aria-label="Ranked play"] h2 { font-size: clamp(21px,2.5vw,30px); }
+.rank-panel[aria-label="Ranked play"] > p:first-of-type { grid-row: auto; grid-column: 1; max-width: none; }
+.rank-controls { grid-column: 1; grid-row: auto; flex-wrap: wrap; }
+.rank-controls button { min-height: 44px; padding: 10px 15px; }
+.rank-controls input { font-size: 16px; min-height: 44px; }
+.rank-panel.leaderboard { min-width: 0; margin: 0; border: 0; border-left: 1px solid var(--ink); padding: 16px 0 16px clamp(18px,2.8vw,32px); scroll-margin-top: 14px; }
+.leaderboard-kicker { display: flex; justify-content: space-between; gap: 6px; border-bottom: 1px solid var(--ink); padding-bottom: 8px; font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.leaderboard .rank-heading { align-items: flex-end; gap: 8px; margin-top: 14px; }
+.leaderboard .rank-heading h2 { font-size: clamp(26px,3vw,40px); letter-spacing: -.065em; line-height: .92; }
+.leaderboard-dot { color: var(--red); }
+.leaderboard .rank-heading button { min-height: 38px; padding: 8px 10px; font-size: 12px; }
+.leaderboard .rank-table th:first-child { width: 21%; }
+.leaderboard .rank-table th:last-child { width: 25%; }
+.leaderboard .rank-table th, .leaderboard .rank-table td { padding-left: 7px; padding-right: 7px; }
+.leaderboard .board-footnote { border-top: 1px solid var(--ink); margin-top: 14px; padding-top: 10px; font-size: 12px; }
+.player { min-height: 280px; padding: clamp(14px,2.5vw,28px); }
+.player h2 { font-size: clamp(23px,3.25vw,42px); }
+.player .value { font-size: clamp(30px,5.65vw,73px); }
+.buttons button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 58px; text-transform: uppercase; }
+.buttons button span { font-size: 1.35em; line-height: .8; }
+#game:has(.message.good) .challenger { background: var(--green); }
+#game:has(.message.bad) .challenger { background: #94211d; }
+#game:has(.message.good) .challenger .value, #game:has(.message.bad) .challenger .value { animation: score-reveal .23s ease-out both; }
+@keyframes score-reveal { from { opacity: .4; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 950px) {
+  .header-tools nav { gap: 10px; }
+  .workspace { grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .rank-panel.leaderboard { border-left: 0; border-top: 3px solid var(--ink); padding: 18px 0; margin-top: 12px; }
+  .leaderboard .rank-heading h2 br { display: none; }
+  .leaderboard .rank-heading h2 { font-size: clamp(26px,5vw,40px); }
+  .leaderboard .rank-heading h2 br::after { content: " "; }
+  .leaderboard .rank-heading h2 { word-spacing: .06em; }
+  .player .value { font-size: clamp(34px,8vw,80px); }
+}
+@media (max-width: 650px) {
+  .header-tools { gap: 8px; }
+  .header-tools nav { display: none; }
+  .intro { grid-template-columns: 1fr; gap: 8px; padding: 19px 0 16px; }
+  .intro h1 { font-size: clamp(42px,10.8vw,68px); }
+  .intro p { font-size: 13px; line-height: 1.4; }
+  .play-column .rank-panel { padding: 11px 0; gap: 6px; }
+  .rank-panel[aria-label="Ranked play"] > p:first-of-type { font-size: 12px; }
+  .rank-controls { gap: 6px; }
+  .rank-controls button { padding: 8px 11px; }
+  #rank-note { font-size: 11px; line-height: 1.35; }
+  .player { min-height: 224px; padding: 12px 10px 15px; }
+  .player h2 { font-size: clamp(20px,5.6vw,34px); }
+  .player .value { font-size: clamp(29px,8.5vw,52px); }
+  .buttons button { min-height: 54px; font-size: 19px; padding: 11px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #game:has(.message.good) .challenger .value, #game:has(.message.bad) .challenger .value { animation: none; }
+}
 </style>
 </head>
 <body>
 <main>
-<header><div><div class="eyebrow">Football edition</div><div class="brand">HIGHER<span>LOWER</span></div></div><div class="scores" aria-label="Scores"><div class="score"><small>Streak</small><strong id="score">0</strong></div><div class="score"><small>Best</small><strong id="best">0</strong></div></div></header>
+<header><div><div class="eyebrow">Football edition</div><div class="brand">HIGHER<span>LOWER</span></div></div><div class="header-tools"><nav aria-label="Game navigation"><a href="#play-area">Play</a><a href="#leaderboard">Rankings</a></nav><div class="scores" aria-label="Scores"><div class="score"><small>Streak</small><strong id="score">0</strong></div><div class="score"><small>Best</small><strong id="best">0</strong></div></div></div></header>
 <section class="intro"><div class="eyebrow">Premier League quiz · 2006/07 onwards</div><h1><span>Who has</span> <span>more?</span></h1><p>Pick higher or lower. Get it right to keep your streak alive. One mistake ends the run.</p></section>
-<section class="rank-panel" aria-label="Ranked play"><h2>Play for the leaderboard</h2><p>Choose a public nickname. Your highest ranked streak is saved automatically. No account required.</p><div class="rank-controls"><input id="nickname" aria-label="Public nickname" autocomplete="off" maxlength="24" placeholder="Your nickname"><button id="rank-start" class="primary" disabled>Play ranked</button><button id="practice-start" class="ghost" hidden>Practice instead</button></div><p id="rank-note" role="status">Use 2–24 letters, numbers, spaces, underscores or hyphens. Your nickname and score are public; keep personal details out of it.</p></section>
-<div class="mode"><label for="mode">Game mode</label><select id="mode" disabled><option value="mixed">Mixed statistics</option></select></div>
+<div class="workspace"><div class="play-column" id="play-area"><section class="rank-panel" aria-label="Ranked play"><h2>Play for the leaderboard</h2><p>Choose a public nickname. Your highest ranked streak is saved automatically. No account required.</p><div class="rank-controls"><input id="nickname" aria-label="Public nickname" autocomplete="off" maxlength="24" placeholder="Your nickname"><button id="rank-start" class="primary" disabled>Play ranked</button><button id="practice-start" class="ghost" hidden>Practice instead</button></div><p id="rank-note" role="status">Use 2–24 letters, numbers, spaces, underscores or hyphens. Your nickname and score are public; keep personal details out of it.</p></section>
+<div class="mode"><label for="mode">01 / Game mode</label><select id="mode" disabled><option value="mixed">Mixed statistics</option></select></div>
 <section id="status" class="status" role="status"><p id="load-message">Loading player statistics…</p><button id="retry" class="secondary" hidden>Try again</button></section>
 <section id="game" hidden aria-label="Game">
 <div class="question"><div class="eyebrow">Compare their Premier League</div><strong id="category"></strong></div>
@@ -180,11 +247,11 @@ footer a { grid-row: 1; grid-column: 2; color: var(--red); text-underline-offset
 <div class="vs" aria-hidden="true">VS</div>
 <article class="player challenger"><div class="eyebrow">Challenger</div><div class="initials" id="right-initials" aria-hidden="true"></div><h2 id="right-name"></h2><div class="value" id="right-value">?</div><div class="desc" id="right-label"></div></article>
 </div>
-<div class="buttons"><button class="primary" id="higher">↑ Higher</button><button class="secondary" id="lower">↓ Lower</button></div>
+<div class="buttons"><button class="primary" id="higher"><span aria-hidden="true">↑</span> Higher</button><button class="secondary" id="lower"><span aria-hidden="true">↓</span> Lower</button></div>
 <p id="feedback" class="message" aria-live="polite"></p>
 <div class="actions"><button class="primary" id="next" hidden>Next player →</button><button class="primary" id="again" hidden>Play again</button><button class="ghost" id="restart">Restart</button></div>
 </section>
-<section class="rank-panel" aria-label="Public leaderboard"><div class="rank-heading"><h2>All-time leaderboard</h2><button id="board-refresh" class="ghost">Refresh</button></div><div class="rank-tag">Ranked mixed statistics · pilot edition · Top 100</div><p id="board-status" role="status">Loading leaderboard…</p><table class="rank-table" id="board-table" hidden><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Best</th></tr></thead><tbody id="board-rows"></tbody></table></section>
+</div><aside class="rank-panel leaderboard" id="leaderboard" aria-label="Public leaderboard"><div class="leaderboard-kicker"><span>02 / Rankings</span><span>All-time</span></div><div class="rank-heading"><h2>THE <br>LEADERBOARD<span class="leaderboard-dot">.</span></h2><button id="board-refresh" class="ghost">Refresh</button></div><div class="rank-tag">Mixed statistics / Top 100</div><p id="board-status" role="status">Loading leaderboard…</p><table class="rank-table" id="board-table" hidden><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Best</th></tr></thead><tbody id="board-rows"></tbody></table><p class="board-footnote">Pilot edition · your best ranked streak is saved automatically.</p></aside></div>
 <footer><p id="dataset">Pilot edition · personal best stored on this device</p><p>League stats start in 2006/07. Caps and physical measurements, when available, are separate from league totals. Unofficial fan game.</p><a href="https://github.com/MaviUK/higherlower" rel="noopener">Project &amp; data notes</a></footer>
 </main>
 <script type="module" src="./game.js"></script>
