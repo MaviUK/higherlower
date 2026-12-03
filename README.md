@@ -56,6 +56,10 @@ Do not use player age, date of birth or number of clubs as higher/lower question
 
 The ranked mixed-statistics pilot uses Supabase Edge Functions and server-owned rounds. Guests choose a unique case-insensitive nickname and a randomly generated 256-bit browser token. Only its SHA-256 hash is stored on the server. The nickname is tied to that browser; clearing local storage loses access to it. No passwords, emails or accounts are needed. The public board shows the 100 highest positive personal bests, ordered by score then earliest achievement. Starting again preserves the best. Every correct answer is validated and persisted atomically, wrong answers end the run, and retries are idempotent. Single-category games remain unranked practice. Ranked runs use only the existing 15-player pilot catalogue; later verified dataset versions should have separate rankings. This is casual competition, not bot-proof: publicly accessible football statistics can still be looked up and device identities can be recreated. No raw score submission endpoint or guest table access is provided. Names are rendered as text and direct client access to private score functions is revoked. Future improvements include moderation, stronger rate limiting and account recovery.
 
+## Editorial matchday design
+
+The interface uses a cream, black and red Swiss-inspired editorial layout, oversized condensed typography and sharp modular player cards. On wide screens the game and public leaderboard appear side by side; on narrow screens the game remains first and rankings follow. Correct and incorrect answers have distinct visual states and readable feedback; a network failure is not treated as an incorrect guess. The result animation respects reduced-motion preferences. Existing ranked-play endpoints, guest identities, practice modes and scoring rules are unchanged.
+
 ## Roadmap
 
 1. Agree a reproducible top-300 selection rule (proposed: appearances during the period, with deterministic tie-breaks), obtain an appropriately reusable source, reconcile records and populate all supported fields.
