@@ -72,6 +72,10 @@ Weekly and monthly boards use the highest ranked mixed-statistics streak reached
 
 Eight permanent achievements are awarded by the database when competitive answers are validated. The first six use the highest competitive streak (including the daily challenge); Perfect Day requires a complete 10/10 daily challenge; Regular requires at least one validated answer on seven consecutive UK calendar days. Practice is excluded. The trophy cabinet uses the existing guest token to fetch server-owned awards, displays locked/unlocked badges, dates and progress, and announces newly earned badges without granting awards in the browser. Refreshing the page loads previously earned badges without replaying old announcements. Seven-day progress is capped at seven. The guest token is still browser-local.
 
+## Challenge a friend
+
+A player creates a seven-day, 10-question private challenge using the existing nickname and guest token. The shareable UUID link contains no ownership token. A friend joins the second slot, with the same immutable question deck and one resumable attempt per player. First wrong answer ends the run. Results are accessible to anyone with the invitation link; scores and the winner are only shown after both players finish. Equal scores draw. Challenges do not change ranked scores, daily records or achievements. Creating challenges is limited to five per nickname in 24 hours; creation retries reuse the request ID. The browser can copy the link or open its native sharing sheet where supported. Returning to a saved challenge link permits resuming an existing attempt on the same device. Results are refreshed manually.
+
 ## Roadmap
 
 1. Agree a reproducible top-300 selection rule (proposed: appearances during the period, with deterministic tie-breaks), obtain an appropriately reusable source, reconcile records and populate all supported fields.
