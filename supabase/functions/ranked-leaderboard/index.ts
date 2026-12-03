@@ -10,6 +10,10 @@ Deno.serve(async req=>{
   const b=JSON.parse(raw);if(!b||typeof b!=="object")return send({error:"invalid_request"},400);
   let fn:string,params:Record<string,unknown>;
   if(b.action==="board"||b.action==="daily_board"){fn=b.action==="board"?"hl_ranked_board":"hl_daily_board";params={};}
+  else if(b.action==="period_board"){
+   if(!["weekly","monthly"].includes(b.period))return send({error:"invalid_period"},400);
+   fn="hl_period_board";params={p_period:b.period};
+  }
   else {
    if(typeof b.token!=="string"||! /^[0-9a-f]{64}$/.test(b.token))return send({error:"invalid_profile"},400);
    const p_token_hash=await hash(b.token);
