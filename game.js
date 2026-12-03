@@ -119,7 +119,7 @@ function mount() {
     for(const id of ["next","again","restart"])$(id).disabled=active;
   }
   function showRankedQuestion(q){
-    rankedQuestion=q;pendingQuestion=null;pendingGuess=null;phase="guess";
+    rankedQuestion=q;pendingQuestion=null;pendingGuess=null;phase="guess";delete $("game").dataset.outcome;
     $("category").textContent=label(q.metric);
     $("category").previousElementSibling.textContent=BIO.has(q.metric)?"Compare their player profiles":"Compare their Premier League";
     $("left-name").textContent=q.a_name;$("right-name").textContent=q.b_name;
@@ -164,6 +164,7 @@ function mount() {
     try{
       const data=await rankedApi("answer",{token:guestToken,run_id:runId,round_id:rankedQuestion.id,guess});
       $("right-value").textContent=formatValue(data.revealed_value,rankedQuestion.metric);
+      $("game").dataset.outcome=data.correct?"correct":"incorrect";
       score=data.score;best=data.best;updateScores();pendingGuess=null;pendingQuestion=data.next_question;
       phase=data.finished?"finished":"revealed";
       if(data.finished){$("again").hidden=false;$("restart").hidden=true;$("next").hidden=true;showFeedback(data.correct?"All questions completed! Final streak: "+score+".":"Game over! Your streak: "+score+". Best: "+best+".",data.correct?"good":"bad");}
@@ -200,7 +201,7 @@ function mount() {
     if(!round) {finish("No unused matchups left. Final score: "+score+".");return;}
     used.add(pairKey(round.a,round.b,round.metric));
     const {a,b,metric}=round;
-    phase="guess";
+    phase="guess";delete $("game").dataset.outcome;
     $("category").textContent=label(metric);
     $("category").previousElementSibling.textContent=BIO.has(metric)?"Compare their player profiles":"Compare their Premier League";
     $("left-name").textContent=a.name;$("right-name").textContent=b.name;
@@ -215,7 +216,9 @@ function mount() {
     if(phase!=="guess"||!round)return;
     phase="revealed";setButtons(false);
     $("right-value").textContent=formatValue(round.b[round.metric],round.metric);
-    if(isCorrect(round,guess)) {
+    const correct=isCorrect(round,guess);
+    $("game").dataset.outcome=correct?"correct":"incorrect";
+    if(correct) {
       score++;if(score>best){best=score;saveBest();}updateScores();
       showFeedback("Correct! Keep the streak going.","good");$("next").hidden=false;
     } else {
