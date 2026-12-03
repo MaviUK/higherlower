@@ -64,6 +64,10 @@ The interface uses a cream, black and red Swiss-inspired editorial layout, overs
 
 A separate 10-question mixed-statistics streak challenge uses an immutable shared deck generated on first play of each Europe/London calendar date. Each existing guest nickname has one resumable attempt per day; the first wrong answer ends it, or it ends at 10 correct. The leaderboard is separate from all-time records. Old attempts are retained, and daily scores reset by UK date, including British Summer Time. Guest token identity is browser-local, so multiple identities and looking up public answers remain possible. Database tests verified identical decks, retry safety, one attempt, isolation from all-time, and UK midnight boundaries.
 
+## Leaderboard periods
+
+Weekly and monthly boards use the highest ranked mixed-statistics streak reached in each UK calendar period, independently of the all-time record. Weeks begin Monday and months begin on the first; resets use Europe/London. Daily challenge scores remain separate. Period scores are recorded by an atomic database trigger on each validated correct ranked answer, including streaks below the all-time best. Existing all-time achievements are recoverable by their achievement date, but historical non-record runs cannot be reconstructed; there were no scored profiles at rollout.
+
 ## Roadmap
 
 1. Agree a reproducible top-300 selection rule (proposed: appearances during the period, with deterministic tie-breaks), obtain an appropriately reusable source, reconcile records and populate all supported fields.
