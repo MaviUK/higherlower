@@ -110,3 +110,22 @@ test("challenge links accept only UUIDs and never expose provisional scores",()=
  assert.equal(friendResult({state:"complete",winner_slot:0,players}).title,"It's a draw!");
  assert.equal(friendResult({state:"waiting",players:[players[0]]}).players[1].joined,false);
 });
+
+import {buildShareCard,scorecardLink} from "../game.js";
+test("scorecards only contain appropriate confirmed result fields",()=>{
+ const ranked=buildShareCard("ranked",{nickname:"Fan 99",score:12,best:25,token:"secret"});
+ assert.equal(ranked.value,"12");assert.match(ranked.extra,/25/);assert.doesNotMatch(JSON.stringify(ranked),/secret/);
+ assert.equal(buildShareCard("ranked",{nickname:"Fan 99",score:30,best:25}),null);
+ assert.equal(buildShareCard("daily",{nickname:"Fan 99",score:11,day:"2026-12-03"}),null);
+ const daily=buildShareCard("daily",{nickname:"Fan 99",score:10,day:"2026-12-03"});
+ assert.equal(daily.extra,"Perfect Day!");
+ assert.equal(buildShareCard("badges",{nickname:"Fan 99",codes:["debut","debut","unknown"]}).value,"1/8");
+ assert.equal(buildShareCard("badges",{nickname:"Fan 99",codes:[]}),null);
+ const id="12345678-1234-4321-8234-123456789abc";
+ const players=[{slot:1,nickname:"Host",finished:true,score:8},{slot:2,nickname:"Guest",finished:true,score:6}];
+ assert.equal(buildShareCard("friend",{id,result:friendResult({state:"playing",players})}),null);
+ const result=buildShareCard("friend",{id,result:friendResult({state:"complete",players,winner_slot:1})});
+ assert.equal(result.value,"8–6");
+ assert.equal(scorecardLink("https://example.com","/index.html?token=secret",ranked),"https://example.com/index.html");
+ assert.equal(scorecardLink("https://example.com","/",result),"https://example.com/?challenge="+id);
+});
