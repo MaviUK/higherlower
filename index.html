@@ -198,9 +198,9 @@ footer a { grid-row: 1; grid-column: 2; color: var(--red); text-underline-offset
 .player .value { font-size: clamp(30px,5.65vw,73px); }
 .buttons button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 58px; text-transform: uppercase; }
 .buttons button span { font-size: 1.35em; line-height: .8; }
-#game:has(.message.good) .challenger { background: var(--green); }
-#game:has(.message.bad) .challenger { background: #94211d; }
-#game:has(.message.good) .challenger .value, #game:has(.message.bad) .challenger .value { animation: score-reveal .23s ease-out both; }
+#game[data-outcome="correct"] .challenger { background: var(--green); }
+#game[data-outcome="incorrect"] .challenger { background: #94211d; }
+#game[data-outcome="correct"] .challenger .value, #game[data-outcome="incorrect"] .challenger .value { animation: score-reveal .23s ease-out both; }
 @keyframes score-reveal { from { opacity: .4; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 950px) {
   .header-tools nav { gap: 10px; }
@@ -229,7 +229,7 @@ footer a { grid-row: 1; grid-column: 2; color: var(--red); text-underline-offset
   .buttons button { min-height: 54px; font-size: 19px; padding: 11px 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #game:has(.message.good) .challenger .value, #game:has(.message.bad) .challenger .value { animation: none; }
+  #game[data-outcome="correct"] .challenger .value, #game[data-outcome="incorrect"] .challenger .value { animation: none; }
 }
 </style>
 </head>
