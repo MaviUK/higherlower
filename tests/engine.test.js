@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { availableMetrics, nextRound, isCorrect, pairKey, hasValue, formatValue } from "../game.js";
+import { availableMetrics, nextRound, isCorrect, pairKey, hasValue, formatValue, withDerivedMetrics, METRICS } from "../game.js";
 const a={slug:"a",goals:20,appearances:100,assists:0,minutes:null};
 const b={slug:"b",goals:30,appearances:100,assists:0,minutes:200};
 const c={slug:"c",goals:20,appearances:50,assists:null,minutes:0};
@@ -45,4 +45,34 @@ test("empty and incomplete datasets are safe",()=>{
 test("formats values for UK readers",()=>{
   assert.equal(formatValue(26931),"26,931");
   assert.equal(formatValue(78.5),"78.5");
+});
+
+test("approved performance ratios preserve zeros and skip missing or invalid denominators",()=>{
+  const p=withDerivedMetrics({appearances:3,wins:2,goals:1,assists:0,minutes:200});
+  assert.equal(p.win_percentage,66.7);
+  assert.equal(p.goals_per_appearance,0.33);
+  assert.equal(p.assists_per_appearance,0);
+  assert.equal(p.minutes_per_appearance,66.7);
+  assert.equal(withDerivedMetrics({appearances:0,goals:0}).goals_per_appearance,null);
+  assert.equal(withDerivedMetrics({appearances:10,wins:null}).win_percentage,null);
+  assert.equal(withDerivedMetrics({appearances:10,wins:11}).win_percentage,null);
+});
+test("ratio comparisons skip ties at displayed precision",()=>{
+  const players=[
+    {slug:"x",appearances:300,goals:1},
+    {slug:"y",appearances:400,goals:1}
+  ].map(withDerivedMetrics);
+  assert.equal(players[0].goals_per_appearance,0);
+  assert.equal(players[1].goals_per_appearance,0);
+  assert.equal(nextRound(players,"goals_per_appearance",new Set()),null);
+  assert.equal(formatValue(0.33,"goals_per_appearance"),"0.33");
+  assert.equal(formatValue(66.7,"win_percentage"),"66.7%");
+  assert.equal(formatValue(90,"minutes_per_appearance"),"90.0");
+});
+test("age and club counts are not game categories",()=>{
+  assert.equal(METRICS.length,18);
+  assert.deepEqual(METRICS.slice(-4).map(([key])=>key),[
+    "win_percentage","goals_per_appearance","assists_per_appearance","minutes_per_appearance"
+  ]);
+  assert.equal(METRICS.some(([key])=>/age|birth|clubs_count|club_count/.test(key)&&key!=="win_percentage"),false);
 });
