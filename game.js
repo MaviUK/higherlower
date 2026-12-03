@@ -106,6 +106,34 @@ export function friendResult(data){
   const title=complete?(winner?winner.nickname+" wins!":data.winner_slot===0?"It's a draw!":"Challenge complete"):data?.state==="expired"?"Challenge expired":data?.state==="waiting"?"Waiting for a friend":"Challenge in progress";
   return {players,title,complete};
 }
+export function buildShareCard(kind,data){
+  const number=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max;
+  const name=validNickname(data?.nickname)?data.nickname:null;
+  if(kind==="ranked"&&name&&number(data.score,1000)&&number(data.best,1000)&&data.best>=data.score){
+    return {kind,label:"RANKED STREAK",name,value:String(data.score),detail:"Consecutive correct answers",extra:"Personal best: "+data.best,text:name+" scored "+data.score+" in HigherLower! Personal best: "+data.best+". Can you beat it?"};
+  }
+  if(kind==="daily"&&name&&number(data.score,10)&&/^\d{4}-\d{2}-\d{2}$/.test(data.day||"")){
+    return {kind,label:"DAILY CHALLENGE",name,value:data.score+"/10",detail:data.day+" • UK daily challenge",extra:data.score===10?"Perfect Day!":"One attempt. Same questions.",text:name+" scored "+data.score+"/10 on HigherLower's daily challenge ("+data.day+"). Can you beat it?"};
+  }
+  if(kind==="badges"&&name&&Array.isArray(data.codes)){
+    const badges=ACHIEVEMENTS.filter(a=>data.codes.includes(a[0]));
+    if(!badges.length)return null;
+    const names=badges.map(a=>a[2]);
+    return {kind,label:"TROPHY CABINET",name,value:badges.length+"/8",detail:"Achievements unlocked",extra:names.join(" • "),text:name+" has unlocked "+badges.length+"/8 HigherLower achievements: "+names.join(", ")+"."};
+  }
+  if(kind==="friend"&&parseChallengeId(data?.id)&&data.result?.complete){
+    const players=data.result.players;
+    if(!Array.isArray(players)||players.length!==2||players.some(p=>!validNickname(p.nickname)||!number(p.score,10)))return null;
+    const [a,b]=players;
+    return {kind,label:"HEAD-TO-HEAD",name:a.nickname+" vs "+b.nickname,value:a.score+"–"+b.score,detail:data.result.title,extra:"Same 10 questions. One attempt each.",challengeId:parseChallengeId(data.id),text:"HigherLower head-to-head: "+a.nickname+" "+a.score+"–"+b.score+" "+b.nickname+". "+data.result.title};
+  }
+  return null;
+}
+export function scorecardLink(origin,pathname,card){
+  const url=new URL(pathname,origin);url.search="";url.hash="";
+  if(card?.kind==="friend"&&parseChallengeId(card.challengeId))url.searchParams.set("challenge",card.challengeId);
+  return url.href;
+}
 function mount() {
   const $=id=>document.getElementById(id);
   const label=key=>METRICS.find(([k])=>k===key)?.[1] || key;
@@ -126,6 +154,94 @@ function mount() {
     if(!res.ok||data?.error){const err=new Error(errors[data?.error]||"Leaderboard is temporarily unavailable.");err.code=data?.error;throw err;}
     return data;
   }
+  let shareRunCard=null,shareBadgeCard=null,shareFriendCard=null,activeShare=null,shareBlob=null,shareGeneration=0;
+  function setShareRun(card){
+    shareRunCard=card;$("share-run").hidden=!card;
+  }
+  function renderShareCanvas(card,link){
+    const canvas=$("share-canvas"),ctx=canvas.getContext("2d");
+    if(!ctx)return false;
+    const W=1080,H=1080;
+    ctx.fillStyle="#f5f1e7";ctx.fillRect(0,0,W,H);
+    ctx.fillStyle="#191916";ctx.fillRect(0,0,W,174);ctx.fillRect(0,930,W,150);
+    ctx.fillStyle="#d92e2a";ctx.fillRect(0,174,W,12);ctx.fillRect(62,235,18,150);
+    const line=(text,x,y,size,colour,max=956,weight=900)=>{
+      ctx.fillStyle=colour;ctx.font=weight+" "+size+"px Arial, sans-serif";ctx.textBaseline="alphabetic";
+      ctx.fillText(String(text),x,y,max);
+    };
+    line("HIGHERLOWER.",62,108,75,"#f5f1e7");
+    line("PREMIER LEAGUE / FOOTBALL QUIZ",64,147,24,"#f5f1e7",950,700);
+    line(card.label,106,278,35,"#d92e2a");
+    line(card.name,106,360,56,"#191916",900);
+    line(card.value,62,655,252,"#191916",956);
+    ctx.fillStyle="#191916";ctx.fillRect(62,690,956,4);
+    line(card.detail,62,760,38,"#191916");
+    const words=card.extra.split(" ");let row="",y=818;
+    ctx.font="700 29px Arial, sans-serif";
+    for(const word of words){
+      const next=row?row+" "+word:word;
+      if(row&&ctx.measureText(next).width>950){line(row,62,y,29,"#191916",956,700);y+=39;row=word;}else row=next;
+    }
+    if(row)line(row,62,y,29,"#191916",956,700);
+    line("CAN YOU BEAT IT?",62,994,34,"#f5f1e7");
+    line(new URL(link).host,62,1040,26,"#f5f1e7",956,700);
+    canvas.setAttribute("aria-label",card.label+": "+card.name+", "+card.value+". "+card.detail);
+    return true;
+  }
+  function openScorecard(card){
+    if(!card)return;
+    const link=scorecardLink(location.origin,location.pathname,card);
+    activeShare={card,link,text:card.text+"\n"+link};
+    shareBlob=null;const version=++shareGeneration;
+    $("share-text").value=activeShare.text;
+    $("share-status").textContent="";
+    $("share-download").disabled=true;
+    $("share-native").hidden=typeof navigator.share!=="function";
+    const canvas=$("share-canvas");canvas.hidden=true;
+    try{
+      if(renderShareCanvas(card,link)){
+        canvas.hidden=false;
+        canvas.toBlob(blob=>{
+          if(version!==shareGeneration)return;
+          shareBlob=blob;$("share-download").disabled=!blob;
+          if(!blob)$("share-status").textContent="Image unavailable. You can still copy the text.";
+        },"image/png");
+      }else $("share-status").textContent="Image preview unavailable. You can still copy the text.";
+    }catch{$("share-status").textContent="Image unavailable. You can still copy the text.";}
+    const dialog=$("share-dialog");if(!dialog.open)dialog.showModal();
+  }
+  async function copyScorecard(){
+    if(!activeShare)return;
+    try{await navigator.clipboard.writeText(activeShare.text);$("share-status").textContent="Score and game link copied.";}
+    catch{$("share-text").focus();$("share-text").select();$("share-status").textContent="Select and copy the score text.";}
+  }
+  function saveScorecard(){
+    if(!shareBlob||!activeShare)return;
+    const url=URL.createObjectURL(shareBlob),a=document.createElement("a");
+    a.href=url;a.download="higherlower-"+activeShare.card.kind+".png";
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    $("share-status").textContent="Image save requested.";
+  }
+  async function shareScorecard(){
+    if(!activeShare||typeof navigator.share!=="function")return;
+    const current=activeShare;
+    try{
+      let payload={title:"HigherLower",text:current.card.text,url:current.link};
+      if(shareBlob&&typeof File==="function"&&typeof navigator.canShare==="function"){
+        const file=new File([shareBlob],"higherlower-"+current.card.kind+".png",{type:"image/png"});
+        const withImage={...payload,files:[file]};
+        if(navigator.canShare(withImage))payload=withImage;
+      }
+      await navigator.share(payload);
+    }catch(error){if(error.name!=="AbortError")$("share-status").textContent="Sharing unavailable. Use Save image or Copy text.";}
+  }
+  $("share-run").addEventListener("click",()=>openScorecard(shareRunCard));
+  $("share-badges").addEventListener("click",()=>openScorecard(shareBadgeCard));
+  $("share-friend-result").addEventListener("click",()=>openScorecard(shareFriendCard));
+  $("share-close").addEventListener("click",()=>$("share-dialog").close());
+  $("share-copy").addEventListener("click",copyScorecard);
+  $("share-download").addEventListener("click",saveScorecard);
+  $("share-native").addEventListener("click",shareScorecard);
   function updateFriendLink(){
     const has=!!friendId;
     $("friend-invite").hidden=!has;$("friend-join").hidden=!has;$("friend-join").disabled=busy||!has||!players.length;
@@ -135,6 +251,7 @@ function mount() {
   }
   function renderFriendResult(data){
     const result=friendResult(data);
+    shareFriendCard=buildShareCard("friend",{id:friendId,result});$("share-friend-result").hidden=!shareFriendCard;
     $("friend-result").hidden=false;$("friend-result-title").textContent=result.title;
     const grid=$("friend-players");grid.replaceChildren();
     for(const player of result.players){
@@ -192,7 +309,7 @@ function mount() {
       guestName=data.nickname;
       try{localStorage.setItem(nameKey,guestName);if(create)localStorage.removeItem(requestKey);}catch{}
       $("nickname").value=guestName;$("nickname").readOnly=true;
-      friendId=id;friendStatusVersion++;friendRequest=null;updateFriendLink();
+      friendId=id;friendStatusVersion++;friendRequest=null;setShareRun(null);updateFriendLink();
       const url=new URL(location.href);url.searchParams.set("challenge",id);history.replaceState(null,"",url.href);
       $("friend-panel").open=true;renderFriendResult(data.status);
       ranked=true;daily=false;friend=true;dailyDay="";runId=data.run_id;score=data.score;best=10;mode="mixed";
@@ -283,6 +400,7 @@ function mount() {
       const state=achievementState(data,achievementCodes);
       achievementCodes=new Set(state.earned.keys());
       renderAchievements(state);
+      shareBadgeCard=buildShareCard("badges",{nickname:data.nickname,codes:[...state.earned.keys()]});$("share-badges").hidden=!shareBadgeCard;
       $("achievement-status").textContent=data.nickname+" · "+state.earned.size+" of "+ACHIEVEMENTS.length+" badges unlocked";
       if(state.newlyEarned.length){
         const titles=ACHIEVEMENTS.filter(a=>state.newlyEarned.includes(a[0])).map(a=>a[1]+" "+a[2]);
@@ -332,7 +450,7 @@ function mount() {
     for(const id of ["next","again","restart"])$(id).disabled=active;
   }
   function showRankedQuestion(q){
-    rankedQuestion=q;pendingQuestion=null;pendingGuess=null;phase="guess";delete $("game").dataset.outcome;
+    rankedQuestion=q;pendingQuestion=null;pendingGuess=null;phase="guess";setShareRun(null);delete $("game").dataset.outcome;
     $("category").textContent=label(q.metric);
     $("category").previousElementSibling.textContent=BIO.has(q.metric)?"Compare their player profiles":"Compare their Premier League";
     $("left-name").textContent=q.a_name;$("right-name").textContent=q.b_name;
@@ -357,11 +475,11 @@ function mount() {
       const data=await rankedApi(wantDaily?"daily_start":"start",{token:guestToken,nickname});
       guestName=data.nickname;try{localStorage.setItem(nameKey,guestName);}catch{}
       $("nickname").value=guestName;$("nickname").readOnly=true;
-      ranked=true;daily=wantDaily;friend=false;$("best-label").textContent="Best";dailyDay=data.day||"";mode="mixed";$("mode").value="mixed";runId=data.run_id;score=data.score;best=data.best;
+      setShareRun(null);ranked=true;daily=wantDaily;friend=false;$("best-label").textContent="Best";dailyDay=data.day||"";mode="mixed";$("mode").value="mixed";runId=data.run_id;score=data.score;best=data.best;
        $("practice-start").hidden=false;$("rank-start").textContent=daily?"Play ranked":"New ranked game";
       $("rank-note").textContent=daily?"Daily challenge as "+guestName+". One attempt; progress resumes if you return.":"Ranked as "+guestName+". Best streak saves automatically on this browser.";
       $("game").hidden=false;updateScores();selectBoard(daily?"daily":"all");refreshAchievements();
-      if(data.finished){phase="finished";setButtons(false);$("next").hidden=true;$("again").hidden=true;$("restart").hidden=true;$("category").textContent="Daily challenge complete";$("category").previousElementSibling.textContent="Today's result";$("left-name").textContent=guestName;$("right-name").textContent="Your score";$("left-initials").textContent=initial(guestName);$("right-initials").textContent="10";$("left-value").textContent=score;$("right-value").textContent="/10";$("left-label").textContent="Correct answers";$("right-label").textContent="Maximum";delete $("game").dataset.outcome;showFeedback("You have already played today. Return after midnight UK time.","good");dailyProgress();}
+      if(data.finished){phase="finished";setButtons(false);$("next").hidden=true;$("again").hidden=true;$("restart").hidden=true;$("category").textContent="Daily challenge complete";$("category").previousElementSibling.textContent="Today's result";$("left-name").textContent=guestName;$("right-name").textContent="Your score";$("left-initials").textContent=initial(guestName);$("right-initials").textContent="10";$("left-value").textContent=score;$("right-value").textContent="/10";$("left-label").textContent="Correct answers";$("right-label").textContent="Maximum";delete $("game").dataset.outcome;showFeedback("You have already played today. Return after midnight UK time.","good");dailyProgress();setShareRun(buildShareCard("daily",{nickname:guestName,score,day:dailyDay}));}
       else showRankedQuestion(data.question);
     }catch(e){
       if(e.code==="name_taken"&&!guestName){try{localStorage.removeItem(nameKey);}catch{}$("nickname").readOnly=false;}
@@ -385,6 +503,7 @@ function mount() {
       phase=data.finished?"finished":"revealed";dailyProgress();
       if(data.finished){$("again").hidden=daily;$("restart").hidden=true;$("next").hidden=true;showFeedback(daily?"Daily challenge complete: "+score+"/10. Return tomorrow.":data.correct?"All questions completed! Final streak: "+score+".":"Game over! Your streak: "+score+". Best: "+best+".",data.correct?"good":"bad");}
       else{$("next").hidden=false;showFeedback(daily?"Correct! "+score+"/10.":data.new_best?"Correct! New public personal best: "+best+".":"Correct! Keep the streak going.","good");}
+      if(data.finished)setShareRun(buildShareCard(daily?"daily":"ranked",{nickname:guestName,score,best,day:dailyDay}));
       if(data.correct||data.finished)refreshBoard();
       refreshAchievements();
     }catch(e){
@@ -398,7 +517,7 @@ function mount() {
   }
   function practice(){
     if(busy)return;
-    ranked=false;daily=false;friend=false;$("best-label").textContent="Best";dailyProgress();runId=null;pendingGuess=null;pendingQuestion=null;
+    setShareRun(null);ranked=false;daily=false;friend=false;$("best-label").textContent="Best";dailyProgress();runId=null;pendingGuess=null;pendingQuestion=null;
     $("mode").disabled=false;$("practice-start").hidden=true;$("rank-start").textContent="Play ranked";
     $("rank-note").textContent="Practice mode · scores stay on this device. Select Play ranked to join the public leaderboard.";start();
   }
