@@ -28,7 +28,9 @@ test("result colors are tied to actual answer outcomes rather than connection er
   assert.doesNotMatch(html,/#game:has\(\.message\.(good|bad)\)/);
   assert.match(js,/dataset\.outcome=data\.correct\?"correct":"incorrect"/);
   assert.match(js,/dataset\.outcome=correct\?"correct":"incorrect"/);
-  assert.equal((js.match(/delete \$\("game"\)\.dataset\.outcome/g)||[]).length,2);
+  assert.equal((js.match(/delete \$\("game"\)\.dataset\.outcome/g)||[]).length,3);
 });
 
 test("daily challenge has dedicated controls and leaderboard tab",()=>{for(const id of ["daily-start","daily-progress","board-all","board-daily","board-period","board-tag"])assert.ok(html.includes('id="'+id+'"'));assert.match(js,/daily\?"daily_answer":"answer"/);assert.match(js,/wantDaily\?"daily_start":"start"/);assert.match(js,/isDaily\?"daily_board":"board"/);});
+
+test("period rankings expose four tabs and track non-record correct answers",()=>{for(const id of ["board-all","board-daily","board-weekly","board-monthly"])assert.ok(html.includes('id="'+id+'"'));assert.match(js,/rankedApi\("period_board",\{period:boardMode\}\)/);assert.match(js,/if\(data.correct\|\|data.finished\)refreshBoard\(\)/);});
