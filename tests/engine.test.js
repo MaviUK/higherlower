@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { availableMetrics, nextRound, isCorrect, pairKey, hasValue, formatValue, withDerivedMetrics, METRICS } from "../game.js";
+import { availableMetrics, nextRound, isCorrect, pairKey, hasValue, formatValue, withDerivedMetrics, METRICS, validNickname } from "../game.js";
 const a={slug:"a",goals:20,appearances:100,assists:0,minutes:null};
 const b={slug:"b",goals:30,appearances:100,assists:0,minutes:200};
 const c={slug:"c",goals:20,appearances:50,assists:null,minutes:0};
@@ -75,4 +75,9 @@ test("age and club counts are not game categories",()=>{
     "win_percentage","goals_per_appearance","assists_per_appearance","minutes_per_appearance"
   ]);
   assert.equal(METRICS.some(([key])=>/age|birth|clubs_count|club_count/.test(key)&&key!=="win_percentage"),false);
+});
+
+test("ranked nicknames are validated without exposing HTML",()=>{
+  for(const name of ["Fan 123","Gunners_99","A-B"])assert.equal(validNickname(name),true);
+  for(const name of ["A"," x","x ","<img>","a".repeat(25),"\nUser","User@example.com"])assert.equal(validNickname(name),false);
 });
