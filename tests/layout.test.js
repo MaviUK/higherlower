@@ -30,3 +30,5 @@ test("result colors are tied to actual answer outcomes rather than connection er
   assert.match(js,/dataset\.outcome=correct\?"correct":"incorrect"/);
   assert.equal((js.match(/delete \$\("game"\)\.dataset\.outcome/g)||[]).length,2);
 });
+
+test("daily challenge has dedicated controls and leaderboard tab",()=>{for(const id of ["daily-start","daily-progress","board-all","board-daily","board-period","board-tag"])assert.ok(html.includes('id="'+id+'"'));assert.match(js,/daily\?"daily_answer":"answer"/);assert.match(js,/wantDaily\?"daily_start":"start"/);assert.match(js,/isDaily\?"daily_board":"board"/);});
