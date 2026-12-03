@@ -98,11 +98,12 @@ function mount() {
     $("board-status").textContent="Loading leaderboard…";
     try{
       const isDaily=boardMode==="daily";
-      const result=await rankedApi(isDaily?"daily_board":"board");
-      const entries=isDaily?result.entries:result;
+      const isPeriod=boardMode==="weekly"||boardMode==="monthly";
+      const result=isPeriod?await rankedApi("period_board",{period:boardMode}):await rankedApi(isDaily?"daily_board":"board");
+      const entries=isDaily||isPeriod?result.entries:result;
       if(version!==boardVersion)return;
       if(!Array.isArray(entries))throw Error("Invalid leaderboard");
-      $("board-tag").textContent=isDaily?result.day+" · Up to 10 points · UK midnight reset":"Mixed statistics / Top 100";
+      $("board-tag").textContent=isDaily?result.day+" · Up to 10 points · UK midnight reset":isPeriod?result.start_date+" to "+result.end_date+" · Ranked streaks":"Mixed statistics / Top 100";
       const tbody=$("board-rows");tbody.replaceChildren();
       for(const entry of entries){
         const row=document.createElement("tr");
@@ -116,7 +117,7 @@ function mount() {
       $("board-status").textContent=entries.length?"Highest streak first. Equal scores are ordered by who reached them first.":"No scores yet. Be the first on the leaderboard!";
     }catch{if(version===boardVersion)$("board-status").textContent="Could not load leaderboard. Tap Refresh to try again.";}
   }
-  function selectBoard(value){boardMode=value;$("board-period").textContent=value==="daily"?"Daily":"All-time";$("board-all").setAttribute("aria-pressed",String(value==="all"));$("board-daily").setAttribute("aria-pressed",String(value==="daily"));refreshBoard();}
+  function selectBoard(value){boardMode=value;$("board-period").textContent={all:"All-time",daily:"Daily",weekly:"Weekly",monthly:"Monthly"}[value];for(const key of ["all","daily","weekly","monthly"])$("board-"+key).setAttribute("aria-pressed",String(value===key));$("board-table").hidden=true;$("board-tag").textContent="Loading selected rankings…";refreshBoard();}
   function dailyProgress(){ $("daily-progress").hidden=!daily; if(daily)$("daily-progress").textContent=dailyDay+" · "+score+"/10 correct · "+(phase==="finished"?"Attempt complete":"One attempt today"); }
   function lockControls(active){
     busy=active;$("rank-start").disabled=active;$("daily-start").disabled=active;
@@ -176,7 +177,7 @@ function mount() {
       phase=data.finished?"finished":"revealed";dailyProgress();
       if(data.finished){$("again").hidden=daily;$("restart").hidden=true;$("next").hidden=true;showFeedback(daily?"Daily challenge complete: "+score+"/10. Return tomorrow.":data.correct?"All questions completed! Final streak: "+score+".":"Game over! Your streak: "+score+". Best: "+best+".",data.correct?"good":"bad");}
       else{$("next").hidden=false;showFeedback(daily?"Correct! "+score+"/10.":data.new_best?"Correct! New public personal best: "+best+".":"Correct! Keep the streak going.","good");}
-      if(data.new_best||data.finished)refreshBoard();
+      if(data.correct||data.finished)refreshBoard();
     }catch(e){
       if(["run_expired","round_answered","invalid_profile","invalid_answer","daily_expired","daily_finished"].includes(e.code)){
         phase="finished";$("again").hidden=daily;$("restart").hidden=true;dailyProgress();showFeedback(e.message,"bad");
@@ -196,6 +197,8 @@ function mount() {
   $("daily-start").addEventListener("click",()=>startRanked(true));
   $("board-all").addEventListener("click",()=>selectBoard("all"));
   $("board-daily").addEventListener("click",()=>selectBoard("daily"));
+  $("board-weekly").addEventListener("click",()=>selectBoard("weekly"));
+  $("board-monthly").addEventListener("click",()=>selectBoard("monthly"));
   $("nickname").addEventListener("keydown",e=>{if(e.key==="Enter"&&!$("rank-start").disabled)startRanked();});
   $("practice-start").addEventListener("click",practice);
   $("board-refresh").addEventListener("click",refreshBoard);
