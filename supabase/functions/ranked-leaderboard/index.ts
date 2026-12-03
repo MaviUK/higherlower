@@ -17,7 +17,8 @@ Deno.serve(async req=>{
   else {
    if(typeof b.token!=="string"||! /^[0-9a-f]{64}$/.test(b.token))return send({error:"invalid_profile"},400);
    const p_token_hash=await hash(b.token);
-   if(b.action==="start"||b.action==="daily_start"){
+   if(b.action==="achievements"){fn="hl_achievement_status";params={p_token_hash};}
+   else if(b.action==="start"||b.action==="daily_start"){
     if(typeof b.nickname!=="string"||! /^[A-Za-z0-9][A-Za-z0-9 _-]{1,23}$/.test(b.nickname)||b.nickname.trim()!==b.nickname)return send({error:"invalid_profile"},400);
     fn=b.action==="daily_start"?"hl_start_daily":"hl_start_ranked";params={p_token_hash,p_nickname:b.nickname};
    }else if(b.action==="answer"||b.action==="daily_answer"){
