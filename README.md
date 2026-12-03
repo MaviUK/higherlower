@@ -68,6 +68,10 @@ A separate 10-question mixed-statistics streak challenge uses an immutable share
 
 Weekly and monthly boards use the highest ranked mixed-statistics streak reached in each UK calendar period, independently of the all-time record. Weeks begin Monday and months begin on the first; resets use Europe/London. Daily challenge scores remain separate. Period scores are recorded by an atomic database trigger on each validated correct ranked answer, including streaks below the all-time best. Existing all-time achievements are recoverable by their achievement date, but historical non-record runs cannot be reconstructed; there were no scored profiles at rollout.
 
+## Trophy cabinet
+
+Eight permanent achievements are awarded by the database when competitive answers are validated. The first six use the highest competitive streak (including the daily challenge); Perfect Day requires a complete 10/10 daily challenge; Regular requires at least one validated answer on seven consecutive UK calendar days. Practice is excluded. The trophy cabinet uses the existing guest token to fetch server-owned awards, displays locked/unlocked badges, dates and progress, and announces newly earned badges without granting awards in the browser. Refreshing the page loads previously earned badges without replaying old announcements. Seven-day progress is capped at seven. The guest token is still browser-local.
+
 ## Roadmap
 
 1. Agree a reproducible top-300 selection rule (proposed: appearances during the period, with deterministic tie-breaks), obtain an appropriately reusable source, reconcile records and populate all supported fields.
