@@ -34,3 +34,11 @@ test("result colors are tied to actual answer outcomes rather than connection er
 test("daily challenge has dedicated controls and leaderboard tab",()=>{for(const id of ["daily-start","daily-progress","board-all","board-daily","board-period","board-tag"])assert.ok(html.includes('id="'+id+'"'));assert.match(js,/daily\?"daily_answer":"answer"/);assert.match(js,/wantDaily\?"daily_start":"start"/);assert.match(js,/isDaily\?"daily_board":"board"/);});
 
 test("period rankings expose four tabs and track non-record correct answers",()=>{for(const id of ["board-all","board-daily","board-weekly","board-monthly"])assert.ok(html.includes('id="'+id+'"'));assert.match(js,/rankedApi\("period_board",\{period:boardMode\}\)/);assert.match(js,/if\(data.correct\|\|data.finished\)refreshBoard\(\)/);});
+
+test("achievement cabinet has accessible progress, refresh and unlock notice",()=>{
+ for(const id of ["achievements","achievement-grid","achievement-count","achievement-track","achievement-fill","achievement-status","achievement-streak","achievement-refresh","achievement-notice","achievement-notice-text","achievement-dismiss"])assert.ok(html.includes('id="'+id+'"'));
+ assert.match(html,/role="progressbar"/);
+ assert.match(js,/rankedApi\("achievements",\{token:identity\}\)/);
+ assert.match(js,/achievementCodes=new Set\(state.earned.keys\(\)\)/);
+ assert.match(js,/if\(data.correct\|\|data.finished\)refreshBoard\(\);\s+refreshAchievements\(\);/);
+});
