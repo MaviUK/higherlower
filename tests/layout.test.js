@@ -42,3 +42,13 @@ test("achievement cabinet has accessible progress, refresh and unlock notice",()
  assert.match(js,/achievementCodes=new Set\(state.earned.keys\(\)\)/);
  assert.match(js,/if\(data.correct\|\|data.finished\)refreshBoard\(\);\s+refreshAchievements\(\);/);
 });
+
+test("friend challenge has shareable invitations, separate answer endpoint and result view",()=>{
+ for(const id of ["friend-panel","friend-create","friend-join","friend-invite","friend-link","friend-copy","friend-share","friend-status","friend-result","friend-result-title","friend-players","friend-refresh","friend-expiry","best-label"])assert.ok(html.includes('id="'+id+'"'));
+ assert.match(js,/url\.searchParams\.set\("challenge",friendId\)/);
+ assert.match(js,/rankedApi\(create\?"friend_create":"friend_join"/);
+ assert.match(js,/rankedApi\("friend_answer"/);
+ assert.match(js,/rankedApi\("friend_status"/);
+ assert.match(js,/if\(friend\)return answerFriend\(guess\)/);
+ assert.match(js,/if\(friend\)return startFriend\(false\)/);
+});
