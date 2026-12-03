@@ -119,6 +119,51 @@ footer a { grid-row: 1; grid-column: 2; color: var(--red); text-underline-offset
   .player .eyebrow { font-size: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+
+/* Ranked play and the public scoreboard use the same editorial grid. */
+.rank-panel { border-top: 2px solid var(--ink); padding: 18px 0; }
+.rank-panel[aria-label="Ranked play"] { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.2fr); column-gap: 26px; row-gap: 8px; align-items: start; }
+.rank-panel h2 { margin: 0; font-family: var(--display); font-size: clamp(22px,3vw,35px); line-height: 1.05; font-weight: 900; letter-spacing: -.045em; }
+.rank-panel p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.rank-panel[aria-label="Ranked play"] > p:first-of-type { grid-column: 1; grid-row: 2; max-width: 48ch; }
+.rank-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; grid-column: 2; grid-row: 1 / span 2; }
+.rank-controls input { flex: 1 1 145px; min-width: 0; width: 100%; border: 1px solid var(--ink); border-radius: 0; padding: 12px; font: inherit; background: var(--white); color: var(--ink); }
+.rank-controls input::placeholder { color: var(--muted); opacity: 1; }
+.rank-controls input[readonly] { background: #e9e5da; }
+.rank-controls input:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
+.rank-controls button { flex: 0 1 auto; white-space: normal; }
+#rank-note { grid-column: 1/-1; font-size: 12px; }
+.rank-panel[aria-label="Public leaderboard"] { margin-top: 24px; }
+.rank-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.rank-heading .ghost { min-height: 40px; padding: 8px 13px; }
+.rank-tag { margin: 12px 0 8px; color: var(--red); font-weight: 800; font-size: 11px; text-transform: uppercase; letter-spacing: .075em; }
+#board-status { margin-bottom: 10px; }
+.rank-table { border-collapse: collapse; table-layout: fixed; width: 100%; font-variant-numeric: tabular-nums; text-align: left; }
+.rank-table th { background: var(--ink); color: var(--white); padding: 10px 12px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+.rank-table th:first-child { width: 17%; }
+.rank-table th:last-child { width: 20%; text-align: right; }
+.rank-table td { padding: 12px; border-bottom: 1px solid var(--ink); font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.rank-table td:first-child { color: var(--muted); font-weight: 800; }
+.rank-table td:last-child { text-align: right; color: var(--red); font-size: 23px; line-height: 1; font-weight: 900; }
+.rank-table tr.mine td { background: #e5e0d4; }
+.rank-table tr.mine td:first-child { box-shadow: inset 4px 0 var(--red); }
+.vs { top: 86px; }
+@media (max-width: 650px) {
+  .rank-panel { padding: 13px 0; }
+  .rank-panel[aria-label="Ranked play"] { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .rank-controls { grid-column: 1; grid-row: auto; }
+  .rank-controls input { font-size: 16px; flex-basis: 120px; }
+  .rank-controls button { padding: 10px 12px; font-size: 14px; }
+  .rank-controls #practice-start { flex: 1 1 100%; min-height: 42px; }
+  .rank-panel[aria-label="Public leaderboard"] { margin-top: 18px; }
+  .rank-table th, .rank-table td { padding: 10px 8px; }
+  .rank-table th:first-child { width: 19%; }
+  .rank-table th:last-child { width: 22%; }
+  .rank-table td { font-size: 14px; }
+  .rank-table td:last-child { font-size: 20px; }
+  .vs { top: 54px; width: 26px; height: 26px; }
+}
+
 </style>
 </head>
 <body>
@@ -139,7 +184,7 @@ footer a { grid-row: 1; grid-column: 2; color: var(--red); text-underline-offset
 <p id="feedback" class="message" aria-live="polite"></p>
 <div class="actions"><button class="primary" id="next" hidden>Next player →</button><button class="primary" id="again" hidden>Play again</button><button class="ghost" id="restart">Restart</button></div>
 </section>
-<section class="rank-panel" aria-label="Public leaderboard"><div class="rank-heading"><h2>🏆 All-time leaderboard</h2><button id="board-refresh" class="ghost">Refresh</button></div><div class="rank-tag">Ranked mixed statistics · pilot edition · Top 100</div><p id="board-status" role="status">Loading leaderboard…</p><table class="rank-table" id="board-table" hidden><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Best</th></tr></thead><tbody id="board-rows"></tbody></table></section>
+<section class="rank-panel" aria-label="Public leaderboard"><div class="rank-heading"><h2>All-time leaderboard</h2><button id="board-refresh" class="ghost">Refresh</button></div><div class="rank-tag">Ranked mixed statistics · pilot edition · Top 100</div><p id="board-status" role="status">Loading leaderboard…</p><table class="rank-table" id="board-table" hidden><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Best</th></tr></thead><tbody id="board-rows"></tbody></table></section>
 <footer><p id="dataset">Pilot edition · personal best stored on this device</p><p>League stats start in 2006/07. Caps and physical measurements, when available, are separate from league totals. Unofficial fan game.</p><a href="https://github.com/MaviUK/higherlower" rel="noopener">Project &amp; data notes</a></footer>
 </main>
 <script type="module" src="./game.js"></script>
