@@ -76,6 +76,10 @@ Eight permanent achievements are awarded by the database when competitive answer
 
 A player creates a seven-day, 10-question private challenge using the existing nickname and guest token. The shareable UUID link contains no ownership token. A friend joins the second slot, with the same immutable question deck and one resumable attempt per player. First wrong answer ends the run. Results are accessible to anyone with the invitation link; scores and the winner are only shown after both players finish. Equal scores draw. Challenges do not change ranked scores, daily records or achievements. Creating challenges is limited to five per nickname in 24 hours; creation retries reuse the request ID. The browser can copy the link or open its native sharing sheet where supported. Returning to a saved challenge link permits resuming an existing attempt on the same device. Results are refreshed manually.
 
+## Shareable scorecards
+
+Completed ranked and daily runs, unlocked achievement collections and completed friend matches can be shared as a branded 1080×1080 PNG generated locally by the browser. Share text and the game link are available through Copy text or the device's native sharing sheet; PNG saving remains available if file sharing is unsupported. Friend result cards include the invitation URL only after both players finish; other cards use a clean game URL. No guest ownership tokens, private answers or provisional opponent scores are included. These are social images, not independently verifiable signed score certificates. Sharing and saving are explicitly initiated by the player.
+
 ## Roadmap
 
 1. Agree a reproducible top-300 selection rule (proposed: appearances during the period, with deterministic tie-breaks), obtain an appropriately reusable source, reconcile records and populate all supported fields.
