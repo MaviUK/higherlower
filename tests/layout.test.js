@@ -52,3 +52,11 @@ test("friend challenge has shareable invitations, separate answer endpoint and r
  assert.match(js,/if\(friend\)return answerFriend\(guess\)/);
  assert.match(js,/if\(friend\)return startFriend\(false\)/);
 });
+
+test("scorecard sharing provides preview, copy, download and native-share controls",()=>{
+ for(const id of ["share-dialog","share-heading","share-canvas","share-text","share-close","share-native","share-download","share-copy","share-status","share-run","share-badges","share-friend-result"])assert.ok(html.includes('id="'+id+'"'));
+ assert.match(js,/canvas\.toBlob\(blob=>/);
+ assert.match(js,/navigator\.canShare\(withImage\)/);
+ assert.match(js,/if\(data.finished\)setShareRun\(buildShareCard/);
+ assert.match(js,/scorecardLink\(location.origin,location.pathname,card\)/);
+});
