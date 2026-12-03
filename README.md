@@ -52,9 +52,13 @@ Source snapshots: appearances_lean.csv blob `4ed78b77caee5fc00a89353f620d2c3cf4c
 
 Do not use player age, date of birth or number of clubs as higher/lower questions. Dates of birth and club history may remain reference metadata. The approved performance ratios are wins divided by appearances (percentage, one decimal place), goals per appearance (two decimals), assists per appearance (two decimals) and minutes per appearance (one decimal). Compare the displayed rounded values and skip ties. Missing numerator values or a zero/missing appearance count exclude that ratio for the player. Senior international goals are also supported when populated. There are 18 supported categories in total, with modes enabled only when sufficient comparable published records exist.
 
+## Public leaderboard
+
+The ranked mixed-statistics pilot uses Supabase Edge Functions and server-owned rounds. Guests choose a unique case-insensitive nickname and a randomly generated 256-bit browser token. Only its SHA-256 hash is stored on the server. The nickname is tied to that browser; clearing local storage loses access to it. No passwords, emails or accounts are needed. The public board shows the 100 highest positive personal bests, ordered by score then earliest achievement. Starting again preserves the best. Every correct answer is validated and persisted atomically, wrong answers end the run, and retries are idempotent. Single-category games remain unranked practice. Ranked runs use only the existing 15-player pilot catalogue; later verified dataset versions should have separate rankings. This is casual competition, not bot-proof: publicly accessible football statistics can still be looked up and device identities can be recreated. No raw score submission endpoint or guest table access is provided. Names are rendered as text and direct client access to private score functions is revoked. Future improvements include moderation, stronger rate limiting and account recovery.
+
 ## Roadmap
 
 1. Agree a reproducible top-300 selection rule (proposed: appearances during the period, with deterministic tie-breaks), obtain an appropriately reusable source, reconcile records and populate all supported fields.
 2. Add player metadata and licensed photos where available.
-3. Introduce server-generated rounds and server-validated score submission with a shared leaderboard, daily challenges and abuse controls. The current browser-based score is a local personal best, not a trustworthy global ranking.
+3. Introduce server-generated rounds and server-validated score submission with a shared leaderboard, daily challenges and abuse controls. Ranked pilot leaderboard implemented; practice scores stay local. Daily challenges and stronger abuse controls remain future work.
 4. Deploy and run end-to-end browser tests against the live API and site.
