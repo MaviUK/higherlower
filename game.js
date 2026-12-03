@@ -91,25 +91,154 @@ export function achievementState(data,previousCodes=null){
   return {earned,peak:safeInt(data?.peak_streak,1000),days:safeInt(data?.consecutive_days,7),
     newlyEarned:previousCodes===null?[]:[...earned.keys()].filter(code=>!previousCodes.has(code))};
 }
+export function parseChallengeId(value){
+  return typeof value==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)?value.toLowerCase():null;
+}
+export function friendResult(data){
+  const complete=data?.state==="complete";
+  const players=[1,2].map(slot=>{
+    const player=Array.isArray(data?.players)?data.players.find(p=>p?.slot===slot):null;
+    return {slot,nickname:typeof player?.nickname==="string"?player.nickname:slot===1?"Host":"Awaiting friend",
+      joined:!!player,finished:player?.finished===true,score:complete&&Number.isInteger(player?.score)&&player.score>=0&&player.score<=10?player.score:null,
+      winner:complete&&data.winner_slot===slot};
+  });
+  const winner=players.find(p=>p.winner);
+  const title=complete?(winner?winner.nickname+" wins!":data.winner_slot===0?"It's a draw!":"Challenge complete"):data?.state==="expired"?"Challenge expired":data?.state==="waiting"?"Waiting for a friend":"Challenge in progress";
+  return {players,title,complete};
+}
 function mount() {
   const $=id=>document.getElementById(id);
   const label=key=>METRICS.find(([k])=>k===key)?.[1] || key;
   const initial=name=>name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase();
   let players=[], mode="mixed", score=0, best=0, round=null, used=new Set(), phase="loading";
-  let ranked=false, daily=false, dailyDay="", boardMode="all", runId=null, rankedQuestion=null, pendingQuestion=null, pendingGuess=null, busy=false, boardVersion=0;
-  const tokenKey="higherlower-ranked-token-v1", nameKey="higherlower-ranked-name-v1";
+  let ranked=false, daily=false, friend=false, dailyDay="", boardMode="all", runId=null, rankedQuestion=null, pendingQuestion=null, pendingGuess=null, busy=false, boardVersion=0;
+  let friendId=parseChallengeId(new URLSearchParams(location.search).get("challenge")), friendRequest=null, friendStatusVersion=0;
+  const tokenKey="higherlower-ranked-token-v1", nameKey="higherlower-ranked-name-v1", requestKey="higherlower-friend-request-v1";
   let guestToken=null, guestName="";
   try{guestToken=localStorage.getItem(tokenKey);guestName=localStorage.getItem(nameKey)||"";}catch{}
   if(!/^[0-9a-f]{64}$/.test(guestToken||"")){guestToken=null;guestName="";}
   $("nickname").value=guestName;
   if(guestName)$("nickname").readOnly=true;
-  const errors={invalid_profile:"Choose a valid nickname.",name_taken:"That nickname is taken. Choose another.",name_locked:"This browser already has a registered nickname.",slow_down:"Please try again in a moment.",run_expired:"This run has expired. Start a new ranked game.",round_answered:"This question has already been answered. Start a new ranked game.",no_questions:"Ranked questions are unavailable.",daily_expired:"A new UK day has started. Open the new daily challenge.",daily_finished:"You have completed today’s challenge."};
+  const errors={invalid_profile:"Choose a valid nickname.",name_taken:"That nickname is taken. Choose another.",name_locked:"This browser already has a registered nickname.",slow_down:"Please try again in a moment.",run_expired:"This run has expired. Start a new ranked game.",round_answered:"This question has already been answered. Start a new ranked game.",no_questions:"Ranked questions are unavailable.",daily_expired:"A new UK day has started. Open the new daily challenge.",daily_finished:"You have completed today’s challenge.",challenge_missing:"This invitation could not be found.",challenge_expired:"This challenge has expired.",challenge_full:"Both places in this challenge have been taken.",challenge_finished:"You have already completed this challenge.",challenge_limit:"You can create up to five challenges in 24 hours.",not_joined:"Join this challenge first."};
   async function rankedApi(action,params={}) {
     const res=await fetch(RANK_API,{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify({action,...params}),signal:AbortSignal.timeout(15000)});
     const data=await res.json();
     if(!res.ok||data?.error){const err=new Error(errors[data?.error]||"Leaderboard is temporarily unavailable.");err.code=data?.error;throw err;}
     return data;
   }
+  function updateFriendLink(){
+    const has=!!friendId;
+    $("friend-invite").hidden=!has;$("friend-join").hidden=!has;$("friend-join").disabled=busy||!has||!players.length;
+    if(!has)return;
+    const url=new URL(location.pathname,location.origin);url.searchParams.set("challenge",friendId);
+    $("friend-link").value=url.href;$("friend-share").hidden=typeof navigator.share!=="function";
+  }
+  function renderFriendResult(data){
+    const result=friendResult(data);
+    $("friend-result").hidden=false;$("friend-result-title").textContent=result.title;
+    const grid=$("friend-players");grid.replaceChildren();
+    for(const player of result.players){
+      const card=document.createElement("article");card.className="friend-player";card.dataset.winner=String(player.winner);
+      const role=document.createElement("small");role.textContent=player.slot===1?"Host":"Guest";
+      const name=document.createElement("strong");name.textContent=player.nickname;
+      const value=document.createElement("div");value.className="friend-score";value.textContent=player.score===null?"—":player.score+"/10";
+      const status=document.createElement("p");status.textContent=player.winner?"Winner":!player.joined?"Not joined":player.finished?"Completed":"Playing";
+      card.append(role,name,value,status);grid.append(card);
+    }
+    const expiry=new Date(data.expires_at);
+    $("friend-expiry").textContent=Number.isFinite(expiry.getTime())?"Play until "+new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"Europe/London"}).format(expiry)+" UK time.":"";
+    $("friend-status").textContent=result.complete?"Both players have finished. Share this link to see the result.":data.state==="expired"?"This invitation is no longer playable.":"Scores are revealed when both players finish.";
+  }
+  async function refreshFriendStatus(){
+    if(!friendId)return;
+    const id=friendId,version=++friendStatusVersion;
+    $("friend-refresh").disabled=true;
+    try{
+      const data=await rankedApi("friend_status",{challenge_id:id});
+      if(version!==friendStatusVersion||id!==friendId)return;
+      renderFriendResult(data);
+    }catch(error){if(version===friendStatusVersion)$("friend-status").textContent=error.message||"Could not load the challenge. Try again.";}
+    finally{if(version===friendStatusVersion)$("friend-refresh").disabled=false;}
+  }
+  async function copyFriendLink(){
+    const field=$("friend-link");if(!field.value)return;
+    try{await navigator.clipboard.writeText(field.value);$("friend-status").textContent="Invitation link copied. Send it to your friend.";}
+    catch{field.focus();field.select();$("friend-status").textContent="Select and copy the invitation link.";}
+  }
+  async function shareFriendLink(){
+    if(!friendId||typeof navigator.share!=="function")return;
+    try{await navigator.share({title:"HigherLower challenge",text:"Can you beat me in HigherLower? Same 10 questions, one attempt each.",url:$("friend-link").value});}
+    catch(error){if(error.name!=="AbortError")copyFriendLink();}
+  }
+  async function startFriend(create){
+    if(busy||(!create&&!friendId))return;
+    const nickname=$("nickname").value.trim();
+    if(!validNickname(nickname)){$("friend-status").textContent=errors.invalid_profile+" Enter it above."; $("nickname").focus();return;}
+    if(!guestToken)guestToken=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");
+    try{
+      localStorage.setItem(tokenKey,guestToken);localStorage.setItem(nameKey,nickname);
+      if(create){
+        const pending=JSON.parse(localStorage.getItem(requestKey)||"null");
+        friendRequest=pending?.token===guestToken&&parseChallengeId(pending?.id)?pending.id:crypto.randomUUID();
+        localStorage.setItem(requestKey,JSON.stringify({token:guestToken,id:friendRequest}));
+      }
+    }catch{$("friend-status").textContent="Enable browser storage to save your challenge.";return;}
+    lockControls(true);setButtons(false);
+    $("friend-status").textContent=create?"Creating your invitation…":"Opening your attempt…";
+    try{
+      const data=await rankedApi(create?"friend_create":"friend_join",{token:guestToken,nickname,...(create?{request_id:friendRequest}:{challenge_id:friendId})});
+      const id=parseChallengeId(data.challenge_id);
+      if(!id||typeof data.nickname!=="string"||!parseChallengeId(data.run_id)||(!data.finished&&!data.expired&&!data.question))throw Error("Invalid challenge response");
+      guestName=data.nickname;
+      try{localStorage.setItem(nameKey,guestName);if(create)localStorage.removeItem(requestKey);}catch{}
+      $("nickname").value=guestName;$("nickname").readOnly=true;
+      friendId=id;friendStatusVersion++;friendRequest=null;updateFriendLink();
+      const url=new URL(location.href);url.searchParams.set("challenge",id);history.replaceState(null,"",url.href);
+      $("friend-panel").open=true;renderFriendResult(data.status);
+      ranked=true;daily=false;friend=true;dailyDay="";runId=data.run_id;score=data.score;best=10;mode="mixed";
+      $("mode").value="mixed";$("best-label").textContent="Target";$("practice-start").hidden=false;$("rank-start").textContent="Play ranked";
+      $("rank-note").textContent="Friend challenge as "+guestName+". This score is separate from public rankings.";
+      $("game").hidden=false;updateScores();
+      if(data.finished||data.expired){
+        phase="finished";rankedQuestion=null;pendingQuestion=null;pendingGuess=null;setButtons(false);
+        $("next").hidden=true;$("again").hidden=true;$("restart").hidden=true;$("category").textContent=data.expired&&!data.finished?"Challenge expired":"Challenge complete";
+        $("category").previousElementSibling.textContent="Your result";$("left-name").textContent=guestName;$("right-name").textContent="Target";
+        $("left-initials").textContent=initial(guestName);$("right-initials").textContent="10";$("left-value").textContent=score;$("right-value").textContent="10";
+        $("left-label").textContent="Correct answers";$("right-label").textContent="Maximum";
+        $("game").removeAttribute("data-outcome");showFeedback("Your score: "+score+"/10. Check the challenge result above.");dailyProgress();
+      }else showRankedQuestion(data.question);
+      refreshFriendStatus();refreshAchievements();
+    }catch(error){
+      if(error.code==="name_taken"&&!guestName){try{localStorage.removeItem(nameKey);}catch{}$("nickname").readOnly=false;}
+      $("friend-status").textContent=error.message||"Could not open challenge.";
+      if(phase==="guess"){if(pendingGuess){$("higher").disabled=pendingGuess!=="higher";$("lower").disabled=pendingGuess!=="lower";}else setButtons(true);}
+    }finally{lockControls(false);}
+  }
+  async function answerFriend(guess){
+    if(busy||phase!=="guess"||!rankedQuestion||pendingGuess&&pendingGuess!==guess)return;
+    pendingGuess=guess;lockControls(true);setButtons(false);showFeedback("Checking answer…");
+    try{
+      const data=await rankedApi("friend_answer",{token:guestToken,run_id:runId,round_id:rankedQuestion.id,guess});
+      $("right-value").textContent=formatValue(data.revealed_value,rankedQuestion.metric);
+      $("game").dataset.outcome=data.correct?"correct":"incorrect";
+      score=data.score;updateScores();pendingGuess=null;pendingQuestion=data.next_question;phase=data.finished?"finished":"revealed";dailyProgress();
+      $("next").hidden=data.finished;$("restart").hidden=true;$("again").hidden=true;
+      showFeedback(data.finished?"Your challenge score: "+score+"/10. Check the result above.":"Correct! "+score+"/10.",data.correct?"good":"bad");
+      if(data.finished)refreshFriendStatus();
+    }catch(error){
+      if(["run_expired","round_answered","invalid_answer","challenge_expired","challenge_finished"].includes(error.code)){
+        phase="finished";$("next").hidden=true;$("again").hidden=true;$("restart").hidden=true;dailyProgress();showFeedback(error.message+" Use Join / resume above to check your attempt.","bad");refreshFriendStatus();
+      }else{
+        showFeedback("Answer not confirmed. Tap the same answer to retry.","bad");$("higher").disabled=guess!=="higher";$("lower").disabled=guess!=="lower";
+      }
+    }finally{lockControls(false);}
+  }
+  $("friend-create").addEventListener("click",()=>startFriend(true));
+  $("friend-join").addEventListener("click",()=>startFriend(false));
+  $("friend-copy").addEventListener("click",copyFriendLink);
+  $("friend-share").addEventListener("click",shareFriendLink);
+  $("friend-refresh").addEventListener("click",refreshFriendStatus);
+  if(friendId){$("friend-panel").open=true;updateFriendLink();refreshFriendStatus();}
   let achievementRequest=0, achievementCodes=null, achievementIdentity=null, pendingAchievementRefresh=false, achievementBusy=false;
   function renderAchievements(state=null){
     const grid=$("achievement-grid");grid.replaceChildren();
@@ -196,9 +325,9 @@ function mount() {
     }catch{if(version===boardVersion)$("board-status").textContent="Could not load leaderboard. Tap Refresh to try again.";}
   }
   function selectBoard(value){boardMode=value;$("board-period").textContent={all:"All-time",daily:"Daily",weekly:"Weekly",monthly:"Monthly"}[value];for(const key of ["all","daily","weekly","monthly"])$("board-"+key).setAttribute("aria-pressed",String(value===key));$("board-table").hidden=true;$("board-tag").textContent="Loading selected rankings…";refreshBoard();}
-  function dailyProgress(){ $("daily-progress").hidden=!daily; if(daily)$("daily-progress").textContent=dailyDay+" · "+score+"/10 correct · "+(phase==="finished"?"Attempt complete":"One attempt today"); }
+  function dailyProgress(){ $("daily-progress").hidden=!daily&&!friend; if(friend)$("daily-progress").textContent="Friend challenge · "+score+"/10 correct · "+(phase==="finished"?"Attempt complete":"One attempt"); else if(daily)$("daily-progress").textContent=dailyDay+" · "+score+"/10 correct · "+(phase==="finished"?"Attempt complete":"One attempt today"); }
   function lockControls(active){
-    busy=active;$("rank-start").disabled=active;$("daily-start").disabled=active;
+    busy=active;$("rank-start").disabled=active;$("daily-start").disabled=active;$("friend-create").disabled=active||!players.length;$("friend-join").disabled=active||!friendId||!players.length;
     $("practice-start").disabled=active;$("mode").disabled=active||ranked;
     for(const id of ["next","again","restart"])$(id).disabled=active;
   }
@@ -210,7 +339,7 @@ function mount() {
     $("left-initials").textContent=initial(q.a_name);$("right-initials").textContent=initial(q.b_name);
     $("left-value").textContent=formatValue(q.a_value,q.metric);$("right-value").textContent="?";
     $("left-label").textContent=label(q.metric);$("right-label").textContent=label(q.metric);
-    $("next").hidden=true;$("again").hidden=true;$("restart").hidden=daily;setButtons(true);showFeedback("");dailyProgress();
+    $("next").hidden=true;$("again").hidden=true;$("restart").hidden=daily||friend;setButtons(true);showFeedback("");dailyProgress();
   }
   async function startRanked(wantDaily=false){
     if(busy)return;
@@ -228,7 +357,7 @@ function mount() {
       const data=await rankedApi(wantDaily?"daily_start":"start",{token:guestToken,nickname});
       guestName=data.nickname;try{localStorage.setItem(nameKey,guestName);}catch{}
       $("nickname").value=guestName;$("nickname").readOnly=true;
-      ranked=true;daily=wantDaily;dailyDay=data.day||"";mode="mixed";$("mode").value="mixed";runId=data.run_id;score=data.score;best=data.best;
+      ranked=true;daily=wantDaily;friend=false;$("best-label").textContent="Best";dailyDay=data.day||"";mode="mixed";$("mode").value="mixed";runId=data.run_id;score=data.score;best=data.best;
        $("practice-start").hidden=false;$("rank-start").textContent=daily?"Play ranked":"New ranked game";
       $("rank-note").textContent=daily?"Daily challenge as "+guestName+". One attempt; progress resumes if you return.":"Ranked as "+guestName+". Best streak saves automatically on this browser.";
       $("game").hidden=false;updateScores();selectBoard(daily?"daily":"all");refreshAchievements();
@@ -244,6 +373,7 @@ function mount() {
     }finally{lockControls(false);}
   }
   async function rankedAnswer(guess){
+    if(friend)return answerFriend(guess);
     if(busy||phase!=="guess"||!rankedQuestion)return;
     if(pendingGuess&&pendingGuess!==guess)return;
     pendingGuess=guess;lockControls(true);setButtons(false);showFeedback("Checking answer…");
@@ -268,7 +398,7 @@ function mount() {
   }
   function practice(){
     if(busy)return;
-    ranked=false;daily=false;dailyProgress();runId=null;pendingGuess=null;pendingQuestion=null;
+    ranked=false;daily=false;friend=false;$("best-label").textContent="Best";dailyProgress();runId=null;pendingGuess=null;pendingQuestion=null;
     $("mode").disabled=false;$("practice-start").hidden=true;$("rank-start").textContent="Play ranked";
     $("rank-note").textContent="Practice mode · scores stay on this device. Select Play ranked to join the public leaderboard.";start();
   }
@@ -302,7 +432,7 @@ function mount() {
     $("left-label").textContent=label(metric);$("right-label").textContent=label(metric);
     setButtons(true);$("next").hidden=true;$("again").hidden=true;$("restart").hidden=false;showFeedback("");
   }
-  function start() {if(ranked)return startRanked(daily);mode=$("mode").value;score=0;best=readBest();used=new Set();updateScores();display();}
+  function start() {if(friend)return startFriend(false);if(ranked)return startRanked(daily);mode=$("mode").value;score=0;best=readBest();used=new Set();updateScores();display();}
   function answer(guess) {
     if(ranked)return rankedAnswer(guess);
     if(phase!=="guess"||!round)return;
@@ -339,7 +469,7 @@ function mount() {
       $("mode").replaceChildren(new Option("Mixed statistics","mixed"),...metrics.map(([k,v])=>new Option(v,k)));
       const pilot=players.some(p=>p.data_status==="pilot");
       $("dataset").textContent=(pilot?"Pilot dataset":"Player dataset")+" · "+players.length+" players · 2006/07–2025/26 · personal best on this device";
-      $("status").hidden=true;$("game").hidden=false;$("mode").disabled=false;$("rank-start").disabled=false;$("daily-start").disabled=false;start();
+      $("status").hidden=true;$("game").hidden=false;$("mode").disabled=false;$("rank-start").disabled=false;$("daily-start").disabled=false;$("friend-create").disabled=false;updateFriendLink();start();
     } catch(error) {
       console.error(error);$("load-message").textContent="Player statistics are temporarily unavailable. Please try again.";$("retry").hidden=false;
     }
