@@ -76,3 +76,16 @@ test("public profiles open from leaderboard nicknames and details are owner cont
  assert.match(js,/rankedApi\("profile_visibility",\{token:guestToken,show_details:desired\}\)/);
  assert.match(js,/button.addEventListener\("click",\(\)=>openProfile\(value\)\)/);
 });
+
+test("recovery controls use explicit private-code actions and persist retry credential before redemption",()=>{
+ for(const id of ["recovery-open","recovery-manage","recovery-dialog","recovery-owner","recovery-restore","recovery-input","recovery-output","recovery-code","recovery-issue","recovery-revoke","recovery-redeem","recovery-copy","recovery-close","recovery-status"])assert.ok(html.includes('id="'+id+'"'));
+ assert.match(js,/rankedApi\("recovery_issue",\{token:guestToken,code\}\)/);
+ assert.match(js,/rankedApi\("recovery_revoke",\{token:guestToken\}\)/);
+ assert.match(js,/rankedApi\("recovery_redeem",\{code,new_token:newToken\}\)/);
+ assert.ok(js.indexOf('localStorage.setItem(pendingRecoveryKey,JSON.stringify(recoveryPending))')<js.indexOf('rankedApi("recovery_redeem"'));
+ assert.match(js,/confirmGuest\(result.nickname\)/);
+ const edge=readFileSync(new URL("../supabase/functions/ranked-leaderboard/index.ts",import.meta.url),"utf8");
+ assert.match(edge,/rpc\("hl_guest_authorize"/);
+ assert.match(edge,/429,\{"Retry-After":String\(seconds\)\}/);
+ assert.match(edge,/const p_token_hash=auth.owner_hash/);
+});
