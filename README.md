@@ -6,7 +6,7 @@ A mobile-first, unofficial Premier League higher/lower quiz. Pick whether the ch
 
 Serve this directory as a static site, for example `python3 -m http.server 8000`, then open http://localhost:8000. No npm install or build is required. Run the game engine tests with `npm test` (Node 18+).
 
-The browser reads the dedicated HigherLower Supabase project's public `players` catalogue using a publishable key. The key is intentionally public; RLS and explicit read-only grants prevent visitors from modifying the table. No service-role key belongs in the website or Git repository.
+The browser calls the dedicated HigherLower Supabase project's quiz Edge Function using a publishable key. The key is intentionally public; RLS and explicit grants prevent visitors from accessing private draft catalogue rows or modifying scores. No service-role key belongs in the website or Git repository.
 
 ## Deployment
 
@@ -38,7 +38,7 @@ The database migration in supabase/migrations mirrors the applied migration. The
 
 A separate draft cohort of 300 players has been inserted into Supabase, using 11,023 player-club-season rows across 20 seasons from the PL-History-Dashboard project (source blob `9466c62de5e95e9eac6ca81f88d7ef82aa921ef6`). Ranking is by appearances within the period, then minutes played, then source player ID. Every candidate has appearances, goals, assists, minutes, yellow cards, red cards and clean sheets. The imported rows use stable `pl-<source-id>` slugs and are invisible to public API callers. There were no duplicate player-season-club keys or missing fields in the selected source rows. This is structural validation, not an independent accuracy audit.
 
-`scripts/import_players.py` reproduces the aggregation from a lawfully obtained CSV; it writes draft-only SQL to stdout and never publishes players. The raw source and generated SQL are deliberately not committed. Public reuse rights for the third-party source have not been established. Before publishing, confirm permissions, independently reconcile statistics and resolve overlaps with the existing 15 pilot records. The pilot remains public in the meantime. Wins, draws, losses, caps, height and weight still require a suitable source.
+`scripts/import_players.py` reproduces the aggregation from a lawfully obtained CSV; it writes draft-only SQL to stdout and never publishes players. The raw source and generated SQL are deliberately not committed. Public reuse rights for the third-party source have not been established. Before publishing, confirm permissions, independently reconcile statistics and resolve overlaps with the existing 15 pilot records. The original pilot rows remain public, but the provisional test game now serves individual questions from the 300-candidate cohort; full public reuse clearance remains outstanding. Wins, draws, losses, caps, height and weight still require a suitable source.
 
 
 
@@ -79,6 +79,10 @@ A player creates a seven-day, 10-question private challenge using the existing n
 ## Shareable scorecards
 
 Completed ranked and daily runs, unlocked achievement collections and completed friend matches can be shared as a branded 1080×1080 PNG generated locally by the browser. Share text and the game link are available through Copy text or the device's native sharing sheet; PNG saving remains available if file sharing is unsupported. Friend result cards include the invitation URL only after both players finish; other cards use a clean game URL. No guest ownership tokens, private answers or provisional opponent scores are included. These are social images, not independently verifiable signed score certificates. Sharing and saving are explicitly initiated by the player.
+
+## Expanded provisional quiz and rotation
+
+The quiz now uses the 300 distinct imported top-300 candidate players for server-generated questions, rather than the original 15 pilot rows. This is a provisional testing edition; independent accuracy checks and public reuse clearance remain outstanding. Draft records remain unavailable to direct public catalogue queries. The game API supplies catalogue counts, available categories and individual questions (practice includes the answer because its score is local). Ranked rounds retain the 600 most recent pair keys across games, practice retains its own recent history on the device, and both prioritize unseen or least-recently-seen challengers, then less-recent pairs and categories. Daily and friend decks use the same rotation within each newly generated deck. Previously generated decks and scores are preserved. Null and tied statistics are excluded. A 30-round database test produced 31 distinct players with no repeated challenger. The browser no longer downloads the 15-player catalogue.
 
 ## Roadmap
 
