@@ -1,7 +1,7 @@
 "$schema" = "https://open-api.netlify.com/netlify.schema.json"
 
 [build]
-  command = "npm test && mkdir -p dist && cp index.html game.js dist/"
+  command = "npm test && mkdir -p dist && cp index.html game.js portraits.json dist/"
   publish = "dist"
 
 [build.environment]
@@ -18,5 +18,10 @@
 
 [[headers]]
   for = "/game.js"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/portraits.json"
   [headers.values]
     Cache-Control = "public, max-age=0, must-revalidate"
