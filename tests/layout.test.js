@@ -60,3 +60,12 @@ test("scorecard sharing provides preview, copy, download and native-share contro
  assert.match(js,/if\(data.finished\)setShareRun\(buildShareCard/);
  assert.match(js,/scorecardLink\(location.origin,location.pathname,card\)/);
 });
+
+test("all modes use the expanded server catalogue and practice remembers recent pairs",()=>{
+ assert.match(html,/id="catalogue-label"/);
+ assert.match(js,/rankedApi\("game_catalog"\)/);
+ assert.match(js,/rankedApi\("practice_round",\{used:\[\.\.\.used\],previous,recent:practiceRecent,mode\}\)/);
+ assert.match(js,/localStorage\.setItem\(practiceHistoryKey,JSON\.stringify\(practiceRecent\)\)/);
+ assert.doesNotMatch(js,/\/rest\/v1\/players/);
+ assert.match(js,/data\.provisional\?"Provisional test catalogue"/);
+});
