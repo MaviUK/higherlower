@@ -137,3 +137,9 @@ test("practice history is bounded and accepts only valid catalogue pair keys",()
  assert.deepEqual(recentPracticePairs([null,"secret","pl-1|pl-2|age","pl-1|pl-2|clean_sheets",...valid]),valid.slice(-600));
  assert.deepEqual(recentPracticePairs(null),[]);
 });
+
+import {publicProfileLink} from "../game.js";
+test("public profile links contain only the public nickname",()=>{
+ assert.equal(publicProfileLink("https://example.com","/?challenge=private&token=secret","Fan 99"),"https://example.com/?profile=Fan+99");
+ assert.equal(publicProfileLink("https://example.com","/","<script>"),null);
+});
