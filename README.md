@@ -86,6 +86,10 @@ Clean sheets are retained as source data but excluded from all gameplay categori
 
 The quiz now uses the 300 distinct imported top-300 candidate players for server-generated questions, rather than the original 15 pilot rows. This is a provisional testing edition; independent accuracy checks and public reuse clearance remain outstanding. Draft records remain unavailable to direct public catalogue queries. The game API supplies catalogue counts, available categories and individual questions (practice includes the answer because its score is local). Ranked rounds retain the 600 most recent pair keys across games, practice retains its own recent history on the device, and both prioritize unseen or least-recently-seen challengers, then less-recent pairs and categories. Daily and friend decks use the same rotation within each newly generated deck. Previously generated decks and scores are preserved. Null and tied statistics are excluded. A 30-round database test produced 31 distinct players with no repeated challenger. The browser no longer downloads the 15-player catalogue.
 
+## Public player profiles
+
+Leaderboard nicknames open a public profile showing all-time, current weekly and monthly bests and today's daily result. Players can opt in to publishing achievements, their current playing streak, aggregate completed friend-match results, and up to 30 completed daily results using the trophy cabinet setting. Detailed activity is private by default, including for existing nicknames. The profile API deliberately excludes guest ownership tokens, internal IDs, private invitations, opponent identities and unfinished friend scores. Copy profile link creates a URL containing the nickname only.
+
 ## Roadmap
 
 1. Agree a reproducible top-300 selection rule (proposed: appearances during the period, with deterministic tie-breaks), obtain an appropriately reusable source, reconcile records and populate all supported fields.
