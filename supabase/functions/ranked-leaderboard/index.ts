@@ -11,6 +11,10 @@ Deno.serve(async req=>{
   if(b.action!=="practice_round"&&raw.length>2048)return send({error:"too_large"},413);
   let fn:string,params:Record<string,unknown>;
   if(b.action==="board"||b.action==="daily_board"){fn=b.action==="board"?"hl_ranked_board":"hl_daily_board";params={};}
+  else if(b.action==="public_profile"){
+   if(typeof b.nickname!=="string"||! /^[A-Za-z0-9][A-Za-z0-9 _-]{1,23}$/.test(b.nickname)||b.nickname.trim()!==b.nickname)return send({error:"invalid_profile"},400);
+   fn="hl_public_profile";params={p_nickname:b.nickname};
+  }
   else if(b.action==="game_catalog"){fn="hl_game_catalog";params={};}
   else if(b.action==="practice_round"){
    const metrics=["goals","appearances","assists","minutes","yellow_cards","red_cards","wins","draws","losses","international_caps","international_goals","height_cm","weight_kg","win_percentage","goals_per_appearance","assists_per_appearance","minutes_per_appearance"];
@@ -30,6 +34,10 @@ Deno.serve(async req=>{
    if(typeof b.token!=="string"||! /^[0-9a-f]{64}$/.test(b.token))return send({error:"invalid_profile"},400);
    const p_token_hash=await hash(b.token);
    if(b.action==="achievements"){fn="hl_achievement_status";params={p_token_hash};}
+   else if(b.action==="profile_visibility"){
+    if(typeof b.show_details!=="boolean")return send({error:"invalid_request"},400);
+    fn="hl_set_profile_visibility";params={p_token_hash,p_show_details:b.show_details};
+   }
    else if(b.action==="friend_create"||b.action==="friend_join"){
     if(typeof b.nickname!=="string"||! /^[A-Za-z0-9][A-Za-z0-9 _-]{1,23}$/.test(b.nickname)||b.nickname.trim()!==b.nickname)return send({error:"invalid_profile"},400);
     if(b.action==="friend_create"){
