@@ -140,6 +140,14 @@ export function publicProfileLink(origin,pathname,nickname){
   if(!validNickname(nickname))return null;
   const url=new URL(pathname,origin);url.search="";url.hash="";url.searchParams.set("profile",nickname);return url.href;
 }
+export function normalizeRecoveryCode(value){
+  if(typeof value!=="string")return null;
+  const code=value.trim().toLowerCase().replace(/^hl-/,"").replace(/[\s-]/g,"");
+  return /^[0-9a-f]{64}$/.test(code)?code:null;
+}
+export function formatRecoveryCode(code){
+  return /^[0-9a-f]{64}$/.test(code||"")?"HL-"+code.match(/.{8}/g).join("-"):null;
+}
 function mount() {
   const $=id=>document.getElementById(id);
   const label=key=>METRICS.find(([k])=>k===key)?.[1] || key;
@@ -151,18 +159,108 @@ function mount() {
   let ranked=false, daily=false, friend=false, dailyDay="", boardMode="all", runId=null, rankedQuestion=null, pendingQuestion=null, pendingGuess=null, busy=false, boardVersion=0;
   let friendId=parseChallengeId(new URLSearchParams(location.search).get("challenge")), friendRequest=null, friendStatusVersion=0;
   const tokenKey="higherlower-ranked-token-v1", nameKey="higherlower-ranked-name-v1", requestKey="higherlower-friend-request-v1";
-  let guestToken=null, guestName="";
+  let guestToken=null, guestName="", confirmedProfile=false,recoveryBusy=false,recoveryIssueCode=null,recoveryPending=null;
+  const pendingRecoveryKey="higherlower-recovery-pending-v1";
   try{guestToken=localStorage.getItem(tokenKey);guestName=localStorage.getItem(nameKey)||"";}catch{}
   if(!/^[0-9a-f]{64}$/.test(guestToken||"")){guestToken=null;guestName="";}
+  // A pending nickname is not proof of ownership; verify it before locking the field.
+  if(!validNickname(guestName))guestName="";
   $("nickname").value=guestName;
-  if(guestName)$("nickname").readOnly=true;
+  $("nickname").readOnly=!!guestName;
+  if(guestName)$("recovery-open").disabled=true;
   const errors={invalid_profile:"Choose a valid nickname.",name_taken:"That nickname is taken. Choose another.",name_locked:"This browser already has a registered nickname.",slow_down:"Please try again in a moment.",run_expired:"This run has expired. Start a new ranked game.",round_answered:"This question has already been answered. Start a new ranked game.",no_questions:"Ranked questions are unavailable.",daily_expired:"A new UK day has started. Open the new daily challenge.",daily_finished:"You have completed today’s challenge.",challenge_missing:"This invitation could not be found.",challenge_expired:"This challenge has expired.",challenge_full:"Both places in this challenge have been taken.",challenge_finished:"You have already completed this challenge.",challenge_limit:"You can create up to five challenges in 24 hours.",not_joined:"Join this challenge first."};
   async function rankedApi(action,params={}) {
     const res=await fetch(RANK_API,{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify({action,...params}),signal:AbortSignal.timeout(15000)});
     const data=await res.json();
-    if(!res.ok||data?.error){const err=new Error(errors[data?.error]||"Leaderboard is temporarily unavailable.");err.code=data?.error;throw err;}
+    if(!res.ok||data?.error){const err=new Error(errors[data?.error]||"Leaderboard is temporarily unavailable.");err.code=data?.error;if(err.code==="rate_limited"){err.message="Too many requests. Retry in "+Math.max(1,Math.min(60,Number(data.retry_after)||60))+" seconds.";}throw err;}
     return data;
   }
+  const randomSecret=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");
+  function confirmGuest(name){
+    if(!validNickname(name))throw Error("Invalid profile response");
+    guestName=name;confirmedProfile=true;
+    $("nickname").value=name;$("nickname").readOnly=true;$("recovery-open").hidden=true;
+    try{localStorage.setItem(nameKey,name);}catch{}
+  }
+  function recoveryControls(active){
+    recoveryBusy=active;
+    for(const id of ["recovery-issue","recovery-revoke","recovery-redeem","recovery-close","recovery-copy"])$(id).disabled=active;
+    $("recovery-input").disabled=active;
+  }
+  function openRecovery(owner){
+    if(busy||recoveryBusy||profileVisibilityBusy)return;
+    if(owner&&!confirmedProfile)return;
+    if(!owner&&confirmedProfile)return;
+    $("recovery-owner").hidden=!owner;$("recovery-restore").hidden=owner;
+    $("recovery-output").hidden=true;$("recovery-code").value="";$("recovery-input").value="";
+    $("recovery-status").textContent="";recoveryIssueCode=null;
+    $("recovery-dialog").showModal();
+  }
+  $("recovery-open").addEventListener("click",()=>openRecovery(false));
+  $("recovery-manage").addEventListener("click",()=>openRecovery(true));
+  $("recovery-close").addEventListener("click",()=>{if(!recoveryBusy)$("recovery-dialog").close();});
+  $("recovery-dialog").addEventListener("cancel",event=>{if(recoveryBusy)event.preventDefault();});
+  $("recovery-dialog").addEventListener("close",()=>{
+    $("recovery-code").value="";$("recovery-input").value="";$("recovery-output").hidden=true;recoveryIssueCode=null;
+  });
+  $("recovery-issue").addEventListener("click",async()=>{
+    if(!confirmedProfile||recoveryBusy||!guestToken)return;
+    if(!recoveryIssueCode)recoveryIssueCode=randomSecret();
+    const code=recoveryIssueCode;
+    recoveryControls(true);$("recovery-output").hidden=true;$("recovery-status").textContent="Generating private code…";
+    try{
+      const result=await rankedApi("recovery_issue",{token:guestToken,code});
+      if(result?.issued!==true)throw Error("Could not confirm code");
+      $("recovery-code").value=formatRecoveryCode(code);$("recovery-output").hidden=false;recoveryIssueCode=null;
+      $("recovery-status").textContent="Code ready. Store it securely; it can be used once.";
+    }catch(error){
+      if(error.code==="recovery_used"||error.code==="invalid_request")recoveryIssueCode=null;
+      $("recovery-status").textContent=error.code==="rate_limited"?error.message:"Code creation not confirmed. Tap Generate recovery code to retry.";
+    }finally{recoveryControls(false);}
+  });
+  $("recovery-revoke").addEventListener("click",async()=>{
+    if(!confirmedProfile||recoveryBusy||!guestToken)return;
+    recoveryControls(true);$("recovery-status").textContent="Cancelling unused code…";
+    try{
+      const result=await rankedApi("recovery_revoke",{token:guestToken});
+      if(result?.revoked!==true)throw Error("Not confirmed");
+      recoveryIssueCode=null;$("recovery-code").value="";$("recovery-output").hidden=true;
+      $("recovery-status").textContent="Recovery code cancelled. Previously restored devices remain connected.";
+    }catch(error){$("recovery-status").textContent=error.code==="rate_limited"?error.message:"Cancellation not confirmed. Retry.";}
+    finally{recoveryControls(false);}
+  });
+  $("recovery-copy").addEventListener("click",async()=>{
+    const code=$("recovery-code").value;if(!code||recoveryBusy)return;
+    try{await navigator.clipboard.writeText(code);$("recovery-status").textContent="Private code copied. Do not share it publicly.";}
+    catch{$("recovery-code").focus();$("recovery-code").select();$("recovery-status").textContent="Select and copy the private code manually.";}
+  });
+  $("recovery-redeem").addEventListener("click",async()=>{
+    if(confirmedProfile||recoveryBusy||busy)return;
+    const code=normalizeRecoveryCode($("recovery-input").value);
+    if(!code){$("recovery-status").textContent="Enter a valid recovery code.";return;}
+    // Save the NEW device credential before redeeming, so a lost response can be retried.
+    // Store only a local hash of the recovery code, never the raw code.
+    recoveryControls(true);$("recovery-status").textContent="Restoring your profile…";
+    try{
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(code))),x=>x.toString(16).padStart(2,"0")).join("");
+      let pending=null;try{pending=JSON.parse(localStorage.getItem(pendingRecoveryKey)||"null");}catch{}
+      if(recoveryPending?.digest===digest)pending=recoveryPending;
+      const newToken=pending?.digest===digest&&/^[0-9a-f]{64}$/.test(pending?.token||"")?pending.token:randomSecret();
+      recoveryPending={digest,token:newToken};
+      localStorage.setItem(pendingRecoveryKey,JSON.stringify(recoveryPending));
+      const result=await rankedApi("recovery_redeem",{code,new_token:newToken});
+      if(result?.restored!==true||!validNickname(result.nickname))throw Error("Invalid recovery response");
+      // Do not change the active identity until the server confirms restoration.
+      localStorage.setItem(tokenKey,newToken);localStorage.setItem(nameKey,result.nickname);
+      try{localStorage.removeItem(pendingRecoveryKey);localStorage.removeItem(requestKey);}catch{}
+      recoveryPending=null;guestToken=newToken;confirmGuest(result.nickname);
+      $("recovery-input").value="";$("recovery-status").textContent="Profile restored. Your records are ready.";
+      $("rank-note").textContent="Restored "+guestName+". Play ranked or resume today's daily challenge.";
+      refreshAchievements();refreshBoard();
+    }catch(error){
+      $("recovery-status").textContent=error.code==="recovery_invalid"?"Code is invalid, cancelled or already used.":error.code==="recovery_device_conflict"?"This device credential is already assigned. Use a fresh browser.":"Restore not confirmed. Keep the code and retry on this device.";
+    }finally{recoveryControls(false);}
+  });
   let profileVersion=0,profileNickname=null,profileVisibility=false,profileVisibilityBusy=false,visibilityVersion=0;
   let shareRunCard=null,shareBadgeCard=null,shareFriendCard=null,activeShare=null,shareBlob=null,shareGeneration=0;
   function setShareRun(card){
@@ -298,7 +396,7 @@ function mount() {
     catch(error){if(error.name!=="AbortError")copyFriendLink();}
   }
   async function startFriend(create){
-    if(busy||(!create&&!friendId))return;
+    if(busy||recoveryBusy||(!create&&!friendId))return;
     const nickname=$("nickname").value.trim();
     if(!validNickname(nickname)){$("friend-status").textContent=errors.invalid_profile+" Enter it above."; $("nickname").focus();return;}
     if(!guestToken)guestToken=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");
@@ -316,9 +414,8 @@ function mount() {
       const data=await rankedApi(create?"friend_create":"friend_join",{token:guestToken,nickname,...(create?{request_id:friendRequest}:{challenge_id:friendId})});
       const id=parseChallengeId(data.challenge_id);
       if(!id||typeof data.nickname!=="string"||!parseChallengeId(data.run_id)||(!data.finished&&!data.expired&&!data.question))throw Error("Invalid challenge response");
-      guestName=data.nickname;
-      try{localStorage.setItem(nameKey,guestName);if(create)localStorage.removeItem(requestKey);}catch{}
-      $("nickname").value=guestName;$("nickname").readOnly=true;
+      confirmGuest(data.nickname);
+      try{if(create)localStorage.removeItem(requestKey);}catch{}
       friendId=id;friendStatusVersion++;friendRequest=null;setShareRun(null);updateFriendLink();
       const url=new URL(location.href);url.searchParams.set("challenge",id);history.replaceState(null,"",url.href);
       $("friend-panel").open=true;renderFriendResult(data.status);
@@ -336,7 +433,7 @@ function mount() {
       }else showRankedQuestion(data.question);
       refreshFriendStatus();refreshAchievements();
     }catch(error){
-      if(error.code==="name_taken"&&!guestName){try{localStorage.removeItem(nameKey);}catch{}$("nickname").readOnly=false;}
+      if(error.code==="name_taken"&&!confirmedProfile){guestName="";try{localStorage.removeItem(nameKey);}catch{}$("nickname").readOnly=false;}
       $("friend-status").textContent=error.message||"Could not open challenge.";
       if(phase==="guess"){if(pendingGuess){$("higher").disabled=pendingGuess!=="higher";$("lower").disabled=pendingGuess!=="lower";}else setButtons(true);}
     }finally{lockControls(false);}
@@ -356,7 +453,7 @@ function mount() {
       if(["run_expired","round_answered","invalid_answer","challenge_expired","challenge_finished"].includes(error.code)){
         phase="finished";$("next").hidden=true;$("again").hidden=true;$("restart").hidden=true;dailyProgress();showFeedback(error.message+" Use Join / resume above to check your attempt.","bad");refreshFriendStatus();
       }else{
-        showFeedback("Answer not confirmed. Tap the same answer to retry.","bad");$("higher").disabled=guess!=="higher";$("lower").disabled=guess!=="lower";
+        showFeedback(e.code==="rate_limited"?e.message:"Answer not confirmed. Tap the same answer to retry.","bad");$("higher").disabled=guess!=="higher";$("lower").disabled=guess!=="lower";
       }
     }finally{lockControls(false);}
   }
@@ -407,6 +504,7 @@ function mount() {
       const data=await rankedApi("achievements",{token:identity});
       if(request!==achievementRequest||identity!==guestToken)return;
       if(!Array.isArray(data.earned)||typeof data.nickname!=="string")throw Error("Invalid achievement response");
+      confirmGuest(data.nickname);
       const state=achievementState(data,achievementCodes);
       achievementCodes=new Set(state.earned.keys());
       renderAchievements(state);
@@ -420,6 +518,7 @@ function mount() {
         $("achievement-notice").hidden=false;
       }
     }catch(error){
+      if(request===achievementRequest&&identity===guestToken&&error.code==="invalid_profile"&&!confirmedProfile){guestName="";$("nickname").readOnly=false;$("recovery-open").disabled=false;$("recovery-open").hidden=false;}
       if(request===achievementRequest)$("achievement-status").textContent=error.code==="invalid_profile"?"Start a ranked or daily game to create your trophy cabinet.":"Could not load achievements. Tap Refresh to try again.";
     }finally{
       achievementBusy=false;$("achievement-refresh").disabled=false;
@@ -532,7 +631,7 @@ function mount() {
   function selectBoard(value){boardMode=value;$("board-period").textContent={all:"All-time",daily:"Daily",weekly:"Weekly",monthly:"Monthly"}[value];for(const key of ["all","daily","weekly","monthly"])$("board-"+key).setAttribute("aria-pressed",String(value===key));$("board-table").hidden=true;$("board-tag").textContent="Loading selected rankings…";refreshBoard();}
   function dailyProgress(){ $("daily-progress").hidden=!daily&&!friend; if(friend)$("daily-progress").textContent="Friend challenge · "+score+"/10 correct · "+(phase==="finished"?"Attempt complete":"One attempt"); else if(daily)$("daily-progress").textContent=dailyDay+" · "+score+"/10 correct · "+(phase==="finished"?"Attempt complete":"One attempt today"); }
   function lockControls(active){
-    busy=active;$("rank-start").disabled=active||!catalogueCount;$("daily-start").disabled=active||!catalogueCount;$("friend-create").disabled=active||!catalogueCount;$("friend-join").disabled=active||!friendId||!catalogueCount;
+    busy=active;$("recovery-open").disabled=active||(!confirmedProfile&&!!guestName);$("recovery-manage").disabled=active;$("rank-start").disabled=active||!catalogueCount;$("daily-start").disabled=active||!catalogueCount;$("friend-create").disabled=active||!catalogueCount;$("friend-join").disabled=active||!friendId||!catalogueCount;
     $("practice-start").disabled=active;$("mode").disabled=active||ranked||!catalogueCount;
     for(const id of ["next","again","restart"])$(id).disabled=active;
   }
@@ -547,7 +646,7 @@ function mount() {
     $("next").hidden=true;$("again").hidden=true;$("restart").hidden=daily||friend;setButtons(true);showFeedback("");dailyProgress();
   }
   async function startRanked(wantDaily=false){
-    if(busy)return;
+    if(busy||recoveryBusy)return;
     const nickname=$("nickname").value.trim();
     if(!validNickname(nickname)){$("rank-note").textContent=errors.invalid_profile;return;}
     if(!guestToken){
@@ -560,16 +659,15 @@ function mount() {
     lockControls(true);setButtons(false);$("rank-note").textContent=wantDaily?"Opening daily challenge…":"Starting ranked game…";
     try{
       const data=await rankedApi(wantDaily?"daily_start":"start",{token:guestToken,nickname});
-      guestName=data.nickname;try{localStorage.setItem(nameKey,guestName);}catch{}
-      $("nickname").value=guestName;$("nickname").readOnly=true;
+      confirmGuest(data.nickname);
       setShareRun(null);ranked=true;daily=wantDaily;friend=false;$("best-label").textContent="Best";dailyDay=data.day||"";mode="mixed";$("mode").value="mixed";runId=data.run_id;score=data.score;best=data.best;
        $("practice-start").hidden=false;$("rank-start").textContent=daily?"Play ranked":"New ranked game";
-      $("rank-note").textContent=daily?"Daily challenge as "+guestName+". One attempt; progress resumes if you return.":"Ranked as "+guestName+". Best streak saves automatically on this browser.";
+      $("rank-note").textContent=daily?"Daily challenge as "+guestName+". One attempt; progress resumes if you return.":"Ranked as "+guestName+". Best streak saves to your profile.";
       $("game").hidden=false;updateScores();selectBoard(daily?"daily":"all");refreshAchievements();
       if(data.finished){phase="finished";setButtons(false);$("next").hidden=true;$("again").hidden=true;$("restart").hidden=true;$("category").textContent="Daily challenge complete";$("category").previousElementSibling.textContent="Today's result";$("left-name").textContent=guestName;$("right-name").textContent="Your score";$("left-initials").textContent=initial(guestName);$("right-initials").textContent="10";$("left-value").textContent=score;$("right-value").textContent="/10";$("left-label").textContent="Correct answers";$("right-label").textContent="Maximum";delete $("game").dataset.outcome;showFeedback("You have already played today. Return after midnight UK time.","good");dailyProgress();setShareRun(buildShareCard("daily",{nickname:guestName,score,day:dailyDay}));}
       else showRankedQuestion(data.question);
     }catch(e){
-      if(e.code==="name_taken"&&!guestName){try{localStorage.removeItem(nameKey);}catch{}$("nickname").readOnly=false;}
+      if(e.code==="name_taken"&&!confirmedProfile){guestName="";try{localStorage.removeItem(nameKey);}catch{}$("nickname").readOnly=false;}
       $("rank-note").textContent=e.message||"Could not start ranked play.";
       if(phase==="guess"){
         if(pendingGuess){$("higher").disabled=pendingGuess!=="higher";$("lower").disabled=pendingGuess!=="lower";}
@@ -597,7 +695,7 @@ function mount() {
       if(["run_expired","round_answered","invalid_profile","invalid_answer","daily_expired","daily_finished"].includes(e.code)){
         phase="finished";$("again").hidden=daily;$("restart").hidden=true;dailyProgress();showFeedback(e.message,"bad");
       }else{
-        showFeedback("Answer not confirmed. Tap the same answer to retry.","bad");
+        showFeedback(e.code==="rate_limited"?e.message:"Answer not confirmed. Tap the same answer to retry.","bad");
         $("higher").disabled=guess!=="higher";$("lower").disabled=guess!=="lower";
       }
     }finally{lockControls(false);}
