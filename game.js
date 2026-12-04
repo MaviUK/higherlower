@@ -3,7 +3,7 @@ const KEY = "sb_publishable_GDPYMWrkdJd0g6D5N0LdGA_j1U3-RXi";
 const BASE_METRICS = [
   ["goals","Goals"],["appearances","Appearances"],["assists","Assists"],
   ["minutes","Minutes played"],["yellow_cards","Yellow cards"],["red_cards","Red cards"],
-  ["wins","Wins"],["draws","Draws"],["losses","Losses"],["clean_sheets","Clean sheets"],
+  ["wins","Wins"],["draws","Draws"],["losses","Losses"],
   ["international_caps","Senior international caps"],["international_goals","Senior international goals"],
   ["height_cm","Height (cm)"],["weight_kg","Weight (kg)"]
 ];
