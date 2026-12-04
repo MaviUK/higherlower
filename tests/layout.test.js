@@ -69,3 +69,10 @@ test("all modes use the expanded server catalogue and practice remembers recent 
  assert.doesNotMatch(js,/\/rest\/v1\/players/);
  assert.match(js,/data\.provisional\?"Provisional test catalogue"/);
 });
+
+test("public profiles open from leaderboard nicknames and details are owner controlled",()=>{
+ for(const id of ["profile-dialog","profile-name","profile-status","profile-body","profile-scores","profile-details","profile-copy","profile-settings","profile-mine","profile-visibility","profile-settings-status"])assert.ok(html.includes('id="'+id+'"'));
+ assert.match(js,/rankedApi\("public_profile",\{nickname\}\)/);
+ assert.match(js,/rankedApi\("profile_visibility",\{token:guestToken,show_details:desired\}\)/);
+ assert.match(js,/button.addEventListener\("click",\(\)=>openProfile\(value\)\)/);
+});
