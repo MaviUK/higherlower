@@ -136,6 +136,10 @@ export function scorecardLink(origin,pathname,card){
 export function recentPracticePairs(value){
   return Array.isArray(value)?value.filter(k=>typeof k==="string"&&k.length<=100&&/^pl-[0-9]+\|pl-[0-9]+\|[a-z_]+$/.test(k)&&METRICS.some(([m])=>m===k.split("|")[2])).slice(-600):[];
 }
+export function publicProfileLink(origin,pathname,nickname){
+  if(!validNickname(nickname))return null;
+  const url=new URL(pathname,origin);url.search="";url.hash="";url.searchParams.set("profile",nickname);return url.href;
+}
 function mount() {
   const $=id=>document.getElementById(id);
   const label=key=>METRICS.find(([k])=>k===key)?.[1] || key;
@@ -159,6 +163,7 @@ function mount() {
     if(!res.ok||data?.error){const err=new Error(errors[data?.error]||"Leaderboard is temporarily unavailable.");err.code=data?.error;throw err;}
     return data;
   }
+  let profileVersion=0,profileNickname=null,profileVisibility=false,profileVisibilityBusy=false,visibilityVersion=0;
   let shareRunCard=null,shareBadgeCard=null,shareFriendCard=null,activeShare=null,shareBlob=null,shareGeneration=0;
   function setShareRun(card){
     shareRunCard=card;$("share-run").hidden=!card;
@@ -394,7 +399,7 @@ function mount() {
     }
     if(achievementBusy){pendingAchievementRefresh=true;return;}
     achievementBusy=true;pendingAchievementRefresh=false;
-    const request=++achievementRequest, identity=guestToken;
+    const request=++achievementRequest, identity=guestToken, visibilityAtRequest=visibilityVersion;
     if(achievementIdentity!==identity){achievementIdentity=identity;achievementCodes=null;}
     $("achievement-refresh").disabled=true;
     $("achievement-status").textContent="Loading your trophy cabinet…";
@@ -405,6 +410,8 @@ function mount() {
       const state=achievementState(data,achievementCodes);
       achievementCodes=new Set(state.earned.keys());
       renderAchievements(state);
+      $("profile-settings").hidden=false;
+      if(!profileVisibilityBusy&&visibilityAtRequest===visibilityVersion){profileVisibility=data.public_profile_details===true;$("profile-visibility").checked=profileVisibility;}
       shareBadgeCard=buildShareCard("badges",{nickname:data.nickname,codes:[...state.earned.keys()]});$("share-badges").hidden=!shareBadgeCard;
       $("achievement-status").textContent=data.nickname+" · "+state.earned.size+" of "+ACHIEVEMENTS.length+" badges unlocked";
       if(state.newlyEarned.length){
@@ -423,6 +430,77 @@ function mount() {
   $("achievement-dismiss").addEventListener("click",()=>{$("achievement-notice").hidden=true;});
   renderAchievements();
   if(guestToken)refreshAchievements();
+  function profileText(tag,value,className){
+    const el=document.createElement(tag);el.textContent=String(value);if(className)el.className=className;return el;
+  }
+  function renderPublicProfile(data){
+    if(!validNickname(data?.nickname))throw Error("Invalid profile");
+    profileNickname=data.nickname;$("profile-name").textContent=data.nickname;
+    const scores=$("profile-scores");scores.replaceChildren();
+    for(const [name,value] of [["All-time best",data.all_time],["This week",data.weekly],["This month",data.monthly],["Today's daily",data.daily===null?"—":data.daily+"/10"]]){
+      const stat=document.createElement("div");stat.className="profile-stat";stat.append(profileText("small",name),profileText("strong",value));scores.append(stat);
+    }
+    const details=$("profile-details");details.replaceChildren();
+    if(!data.details){details.append(profileText("p","This player shares leaderboard scores only."));}
+    else{
+      const x=data.details;
+      details.append(profileText("h3","Playing record"),profileText("p",(x.playing_streak||0)+" consecutive playing days · "+(x.daily_completed||0)+" completed daily challenges · "+(x.daily_perfect||0)+" perfect days"));
+      details.append(profileText("h3","Achievements"));
+      const badges=document.createElement("div");badges.className="profile-badges";
+      const earned=ACHIEVEMENTS.filter(a=>Array.isArray(x.earned)&&x.earned.includes(a[0]));
+      for(const a of earned)badges.append(profileText("span",a[1]+" "+a[2],"profile-badge"));
+      details.append(earned.length?badges:profileText("p","No badges earned yet."));
+      details.append(profileText("h3","Friend challenges"));
+      const record=x.friend_record||{};
+      details.append(profileText("p",(record.played||0)+" played · "+(record.wins||0)+" won · "+(record.draws||0)+" drawn · "+(record.losses||0)+" lost"));
+      details.append(profileText("h3","Recent daily results"));
+      if(Array.isArray(x.daily_history)&&x.daily_history.length){
+        const table=document.createElement("table");table.className="profile-history";
+        const head=document.createElement("thead"),header=document.createElement("tr");
+        header.append(profileText("th","UK date"),profileText("th","Score"));head.append(header);table.append(head);
+        const body=document.createElement("tbody");
+        for(const item of x.daily_history.slice(0,30)){
+          const row=document.createElement("tr");row.append(profileText("td",item.day),profileText("td",item.score+"/10"));body.append(row);
+        }
+        table.append(body);details.append(table);
+      }else details.append(profileText("p","No completed daily results yet."));
+    }
+    $("profile-body").hidden=false;$("profile-status").textContent="Public leaderboard records";
+  }
+  async function openProfile(nickname){
+    if(!validNickname(nickname))return;
+    const version=++profileVersion;profileNickname=null;
+    $("profile-name").textContent=nickname;$("profile-body").hidden=true;$("profile-status").textContent="Loading player profile…";
+    const dialog=$("profile-dialog");if(!dialog.open)dialog.showModal();
+    try{
+      const data=await rankedApi("public_profile",{nickname});
+      if(version!==profileVersion||!dialog.open)return;
+      renderPublicProfile(data);
+    }catch(error){if(version===profileVersion)$("profile-status").textContent=error.code==="profile_missing"?"Player profile not found.":"Could not load the profile. Close and try again.";}
+  }
+  $("profile-close").addEventListener("click",()=>$("profile-dialog").close());
+  $("profile-dialog").addEventListener("close",()=>{profileVersion++;profileNickname=null;});
+  $("profile-copy").addEventListener("click",async()=>{
+    const link=publicProfileLink(location.origin,location.pathname,profileNickname);if(!link)return;
+    try{await navigator.clipboard.writeText(link);$("profile-status").textContent="Profile link copied.";}
+    catch{$("profile-status").textContent=link;}
+  });
+  $("profile-mine").addEventListener("click",()=>openProfile(guestName));
+  $("profile-visibility").addEventListener("change",async()=>{
+    if(!guestToken||profileVisibilityBusy)return;
+    const desired=$("profile-visibility").checked;
+    profileVisibilityBusy=true;visibilityVersion++;$("profile-visibility").disabled=true;
+    $("profile-settings-status").textContent="Saving visibility…";
+    try{
+      const result=await rankedApi("profile_visibility",{token:guestToken,show_details:desired});
+      if(typeof result.public_profile_details!=="boolean")throw Error("Invalid visibility");
+      profileVisibility=result.public_profile_details;
+      $("profile-settings-status").textContent=profileVisibility?"Detailed profile is public.":"Only leaderboard scores are public.";
+    }catch{$("profile-settings-status").textContent="Could not confirm visibility change. Refresh your trophy cabinet to check.";}
+    finally{profileVisibilityBusy=false;visibilityVersion++;$("profile-visibility").checked=profileVisibility;$("profile-visibility").disabled=false;refreshAchievements();}
+  });
+  const linkedProfile=new URLSearchParams(location.search).get("profile");
+  if(validNickname(linkedProfile))openProfile(linkedProfile);
   async function refreshBoard(){
     const version=++boardVersion;
     $("board-status").textContent="Loading leaderboard…";
@@ -438,8 +516,12 @@ function mount() {
       for(const entry of entries){
         const row=document.createElement("tr");
         if(guestName&&entry.nickname.toLowerCase()===guestName.toLowerCase())row.className="mine";
-        for(const value of [entry.rank,entry.nickname,entry.score]){
-          const cell=document.createElement("td");cell.textContent=String(value);row.append(cell);
+        for(const [index,value] of [entry.rank,entry.nickname,entry.score].entries()){
+          const cell=document.createElement("td");
+          if(index===1&&validNickname(value)){
+            const button=profileText("button",value,"profile-link");button.type="button";button.addEventListener("click",()=>openProfile(value));cell.append(button);
+          }else cell.textContent=String(value);
+          row.append(cell);
         }
         tbody.append(row);
       }
