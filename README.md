@@ -94,6 +94,12 @@ Leaderboard nicknames open a public profile showing all-time, current weekly and
 
 See [the 4 December 2026 catalogue and source audit](docs/prelaunch-data-audit.md). Eight players and 38 fields were spot-checked against external totals; differences in source definitions require reconciliation. No public reuse permission has been established, and the provisional catalogue remains unverified. No production data or scores were changed.
 
+## Profile recovery and request limits
+
+Registered players can generate a private, random 256-bit, single-use recovery code in the trophy cabinet's Profile recovery dialog. Paste it into Restore existing profile on a fresh device. The server stores only SHA-256 hashes, binds a separate device credential to the existing guest identity, and keeps scores, achievements, daily attempts and friend records unchanged. Lost-response retries on the same device are idempotent; the browser saves a pending device credential and code digest before redemption. Generating a new code invalidates the previous unused code; cancellation invalidates unused codes, not already-restored devices. Anyone who obtains a valid unused code can access the profile: keep it private. No email recovery or remote device sign-out is implemented. Practice bests remain local.
+
+All registered-guest competitive API actions now resolve the owner identity and enforce shared fixed-minute request budgets: 12 starts, 90 answers and 120 profile/recovery-management requests per minute across the original and restored devices. Requests exceeding a budget receive HTTP 429 and a retry interval. Anonymous catalogue/practice/leaderboard requests, new profile creation and redemption attempts are not covered by these per-guest budgets; this is not comprehensive bot or denial-of-service protection.
+
 ## Roadmap
 
 1. Agree a reproducible top-300 selection rule (proposed: appearances during the period, with deterministic tie-breaks), obtain an appropriately reusable source, reconcile records and populate all supported fields.
