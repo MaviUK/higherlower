@@ -148,10 +148,55 @@ export function normalizeRecoveryCode(value){
 export function formatRecoveryCode(code){
   return /^[0-9a-f]{64}$/.test(code||"")?"HL-"+code.match(/.{8}/g).join("-"):null;
 }
+// Only release the explicitly selected, metadata-checked provisional photo catalogue.
+export function portraitCatalog(data){
+  const map=new Map();
+  if(data?.status!=="provisional"||!Array.isArray(data.portraits)||data.portraits.length>300)return map;
+  for(const p of data.portraits){
+    if(!p||typeof p.name!=="string"||!p.name.trim()||typeof p.author!=="string"||!p.author.trim()||typeof p.license!=="string"||!p.license.trim()||typeof p.title!=="string"||!p.title.trim())continue;
+    if(typeof p.url!=="string"||!/^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\//.test(p.url))continue;
+    if(typeof p.source!=="string"||!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test(p.source))continue;
+    if(typeof p.license_url!=="string"||!/^https:\/\/creativecommons\.org\/(?:licenses\/(?:by|by-sa)\/(?:1\.0|2\.0|2\.5|3\.0|4\.0)\/|licenses\/by-sa\/3\.0\/at\/|publicdomain\/zero\/1\.0\/)$/.test(p.license_url))continue;
+    if(map.has(p.name))return new Map();
+    map.set(p.name,p);
+  }
+  return map;
+}
+
 function mount() {
   const $=id=>document.getElementById(id);
   const label=key=>METRICS.find(([k])=>k===key)?.[1] || key;
   const initial=name=>name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase();
+
+  // A failed or slow image never blocks a game. Generation checks avoid stale portraits
+  // when a new round or completed challenge replaces the cards.
+  const portraitVersions={left:0,right:0};
+  const portraits=fetch("./portraits.json",{signal:AbortSignal.timeout(10000)})
+    .then(r=>{if(!r.ok)throw Error("Portrait catalogue unavailable");return r.json();})
+    .then(portraitCatalog).catch(()=>new Map());
+  function renderPortrait(side,name,allowPhoto=true,fallback=initial(name)){
+    const version=++portraitVersions[side],tile=$(side+"-initials"),credit=$(side+"-photo-credit");
+    tile.textContent=fallback;tile.classList.remove("has-photo");credit.hidden=true;credit.replaceChildren();
+    if(!allowPhoto)return;
+    portraits.then(catalogue=>{
+      if(version!==portraitVersions[side])return;
+      const p=catalogue.get(name);if(!p)return;
+      const img=document.createElement("img");
+      img.alt="";img.decoding="async";img.referrerPolicy="no-referrer";
+      img.addEventListener("load",()=>{
+        if(version!==portraitVersions[side])return;
+        const source=document.createElement("a");source.href=p.source;source.textContent=p.author+" · "+p.title.replace(/^File:/,"");
+        source.target="_blank";source.rel="noopener noreferrer";
+        const licence=document.createElement("a");licence.href=p.license_url;licence.textContent=p.license;licence.target="_blank";licence.rel="noopener noreferrer";
+        tile.replaceChildren(img);tile.classList.add("has-photo");
+        credit.replaceChildren(source,document.createTextNode(" · "),licence);credit.hidden=false;
+      },{once:true});
+      // Keep initials if the image is unavailable or deleted.
+      img.addEventListener("error",()=>{if(version===portraitVersions[side]){tile.textContent=fallback;tile.classList.remove("has-photo");credit.hidden=true;credit.replaceChildren();}},{once:true});
+      img.src=p.url;
+    });
+  }
+
   let catalogueCount=0, mode="mixed", score=0, best=0, round=null, used=new Set(), phase="loading";
   const practiceHistoryKey="higherlower-practice-recent-v2";
   let practiceRecent=[];
@@ -427,7 +472,7 @@ function mount() {
         phase="finished";rankedQuestion=null;pendingQuestion=null;pendingGuess=null;setButtons(false);
         $("next").hidden=true;$("again").hidden=true;$("restart").hidden=true;$("category").textContent=data.expired&&!data.finished?"Challenge expired":"Challenge complete";
         $("category").previousElementSibling.textContent="Your result";$("left-name").textContent=guestName;$("right-name").textContent="Target";
-        $("left-initials").textContent=initial(guestName);$("right-initials").textContent="10";$("left-value").textContent=score;$("right-value").textContent="10";
+        renderPortrait("left",guestName,false);renderPortrait("right","Target",false,"10");$("left-value").textContent=score;$("right-value").textContent="10";
         $("left-label").textContent="Correct answers";$("right-label").textContent="Maximum";
         $("game").removeAttribute("data-outcome");showFeedback("Your score: "+score+"/10. Check the challenge result above.");dailyProgress();
       }else showRankedQuestion(data.question);
@@ -640,7 +685,7 @@ function mount() {
     $("category").textContent=label(q.metric);
     $("category").previousElementSibling.textContent=BIO.has(q.metric)?"Compare their player profiles":"Compare their Premier League";
     $("left-name").textContent=q.a_name;$("right-name").textContent=q.b_name;
-    $("left-initials").textContent=initial(q.a_name);$("right-initials").textContent=initial(q.b_name);
+    renderPortrait("left",q.a_name);renderPortrait("right",q.b_name);
     $("left-value").textContent=formatValue(q.a_value,q.metric);$("right-value").textContent="?";
     $("left-label").textContent=label(q.metric);$("right-label").textContent=label(q.metric);
     $("next").hidden=true;$("again").hidden=true;$("restart").hidden=daily||friend;setButtons(true);showFeedback("");dailyProgress();
@@ -664,7 +709,7 @@ function mount() {
        $("practice-start").hidden=false;$("rank-start").textContent=daily?"Play ranked":"New ranked game";
       $("rank-note").textContent=daily?"Daily challenge as "+guestName+". One attempt; progress resumes if you return.":"Ranked as "+guestName+". Best streak saves to your profile.";
       $("game").hidden=false;updateScores();selectBoard(daily?"daily":"all");refreshAchievements();
-      if(data.finished){phase="finished";setButtons(false);$("next").hidden=true;$("again").hidden=true;$("restart").hidden=true;$("category").textContent="Daily challenge complete";$("category").previousElementSibling.textContent="Today's result";$("left-name").textContent=guestName;$("right-name").textContent="Your score";$("left-initials").textContent=initial(guestName);$("right-initials").textContent="10";$("left-value").textContent=score;$("right-value").textContent="/10";$("left-label").textContent="Correct answers";$("right-label").textContent="Maximum";delete $("game").dataset.outcome;showFeedback("You have already played today. Return after midnight UK time.","good");dailyProgress();setShareRun(buildShareCard("daily",{nickname:guestName,score,day:dailyDay}));}
+      if(data.finished){phase="finished";setButtons(false);$("next").hidden=true;$("again").hidden=true;$("restart").hidden=true;$("category").textContent="Daily challenge complete";$("category").previousElementSibling.textContent="Today's result";$("left-name").textContent=guestName;$("right-name").textContent="Your score";renderPortrait("left",guestName,false);renderPortrait("right","Target",false,"10");$("left-value").textContent=score;$("right-value").textContent="/10";$("left-label").textContent="Correct answers";$("right-label").textContent="Maximum";delete $("game").dataset.outcome;showFeedback("You have already played today. Return after midnight UK time.","good");dailyProgress();setShareRun(buildShareCard("daily",{nickname:guestName,score,day:dailyDay}));}
       else showRankedQuestion(data.question);
     }catch(e){
       if(e.code==="name_taken"&&!confirmedProfile){guestName="";try{localStorage.removeItem(nameKey);}catch{}$("nickname").readOnly=false;}
@@ -737,7 +782,7 @@ function mount() {
       $("category").textContent=label(q.metric);
       $("category").previousElementSibling.textContent=BIO.has(q.metric)?"Compare their player profiles":"Compare their Premier League";
       $("left-name").textContent=q.a_name;$("right-name").textContent=q.b_name;
-      $("left-initials").textContent=initial(q.a_name);$("right-initials").textContent=initial(q.b_name);
+      renderPortrait("left",q.a_name);renderPortrait("right",q.b_name);
       $("left-value").textContent=formatValue(q.a_value,q.metric);$("right-value").textContent="?";
       $("left-label").textContent=label(q.metric);$("right-label").textContent=label(q.metric);
       setButtons(true);$("next").hidden=true;$("again").hidden=true;$("restart").hidden=false;showFeedback("");
