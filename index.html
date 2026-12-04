@@ -43,6 +43,14 @@ header .eyebrow { color: var(--muted); margin-bottom: 7px; }
 select, button { font: inherit; }
 select { border: 1px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); font-size: 14px; font-weight: 700; padding: 10px 12px; max-width: 72%; min-width: 0; cursor: pointer; }
 select:disabled { cursor: default; }
+.round-timer { margin: 0 0 12px; color: var(--ink); }
+.timer-heading { display:flex; align-items:center; justify-content:space-between; font-size:11px; font-weight:800; letter-spacing:.08em; }
+.timer-heading strong { font-size:20px; font-variant-numeric:tabular-nums; }
+.timer-track { height:7px; background:rgba(128,128,128,.23); margin-top:4px; overflow:hidden; }
+#timer-bar { width:100%; height:100%; background:var(--green); transition:width .1s linear; }
+.round-timer[data-urgent="true"] { color:var(--red); }
+.round-timer[data-urgent="true"] #timer-bar { background:var(--red); }
+@media(prefers-reduced-motion:reduce){#timer-bar{transition:none;}}
 .question { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 18px 0 12px; }
 .question .eyebrow { color: var(--muted); }
 .question strong { text-align: right; color: var(--red); font-size: clamp(18px,3vw,30px); font-family: var(--display); font-weight: 900; letter-spacing: -.035em; line-height: 1.05; overflow-wrap: anywhere; }
@@ -279,6 +287,7 @@ footer a { grid-row: 1; grid-column: 2; color: var(--red); text-underline-offset
 <section id="status" class="status" role="status"><p id="load-message">Loading player statistics…</p><button id="retry" class="secondary" hidden>Try again</button></section>
 <section id="game" hidden aria-label="Game"><div id="daily-progress" class="daily-progress" hidden role="status"></div>
 <div class="question"><div class="eyebrow">Compare their Premier League</div><strong id="category"></strong></div>
+<div id="timer" class="round-timer" role="timer" aria-label="15 seconds remaining" hidden><div class="timer-heading"><span>TIME LEFT</span><strong id="timer-seconds">15s</strong></div><div class="timer-track" aria-hidden="true"><div id="timer-bar"></div></div></div>
 <div class="arena">
 <article class="player"><div class="eyebrow">Known player</div><div class="portrait-block"><div class="initials" id="left-initials" aria-hidden="true"></div></div><h2 id="left-name"></h2><div class="value" id="left-value"></div><div class="desc" id="left-label"></div></article>
 <div class="vs" aria-hidden="true">VS</div>
