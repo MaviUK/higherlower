@@ -143,3 +143,13 @@ test("public profile links contain only the public nickname",()=>{
  assert.equal(publicProfileLink("https://example.com","/?challenge=private&token=secret","Fan 99"),"https://example.com/?profile=Fan+99");
  assert.equal(publicProfileLink("https://example.com","/","<script>"),null);
 });
+
+import {normalizeRecoveryCode,formatRecoveryCode} from "../game.js";
+test("recovery codes round-trip with grouping and reject malformed secrets",()=>{
+ const code="0123456789abcdef".repeat(4);
+ assert.equal(normalizeRecoveryCode(formatRecoveryCode(code)),code);
+ assert.equal(normalizeRecoveryCode("  "+formatRecoveryCode(code).toUpperCase()+"  "),code);
+ assert.equal(normalizeRecoveryCode(code),code);
+ for(const invalid of ["","HL-123",code+"x",null,{},code.slice(1)])assert.equal(normalizeRecoveryCode(invalid),null);
+ assert.equal(formatRecoveryCode("not-secret"),null);
+});
