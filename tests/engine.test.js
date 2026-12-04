@@ -70,7 +70,8 @@ test("ratio comparisons skip ties at displayed precision",()=>{
   assert.equal(formatValue(90,"minutes_per_appearance"),"90.0");
 });
 test("age and club counts are not game categories",()=>{
-  assert.equal(METRICS.length,18);
+  assert.equal(METRICS.length,17);
+  assert.equal(METRICS.some(([key])=>key==="clean_sheets"),false);
   assert.deepEqual(METRICS.slice(-4).map(([key])=>key),[
     "win_percentage","goals_per_appearance","assists_per_appearance","minutes_per_appearance"
   ]);
@@ -133,6 +134,6 @@ test("scorecards only contain appropriate confirmed result fields",()=>{
 import {recentPracticePairs} from "../game.js";
 test("practice history is bounded and accepts only valid catalogue pair keys",()=>{
  const valid=Array.from({length:650},(_,i)=>"pl-"+(i+1)+"|pl-900|goals");
- assert.deepEqual(recentPracticePairs([null,"secret","pl-1|pl-2|age",...valid]),valid.slice(-600));
+ assert.deepEqual(recentPracticePairs([null,"secret","pl-1|pl-2|age","pl-1|pl-2|clean_sheets",...valid]),valid.slice(-600));
  assert.deepEqual(recentPracticePairs(null),[]);
 });
