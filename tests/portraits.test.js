@@ -31,3 +31,13 @@ test("both quiz rendering paths have portraits and summary screens clear them",(
   assert.match(html,/id="left-photo-credit"/);assert.match(html,/id="right-photo-credit"/);
   assert.match(html,/object-fit:contain/);
 });
+
+test("photo attribution is available in a collapsed section outside both cards",()=>{
+  const arena=html.slice(html.indexOf('<div class="arena">'),html.indexOf('<div class="buttons">'));
+  assert.doesNotMatch(arena,/photo-credit/);
+  assert.match(html,/<details class="photo-credits" id="photo-credits" hidden><summary>Photo credits<\/summary>/);
+  assert.doesNotMatch(html,/<details[^>]*id="photo-credits"[^>]*\bopen\b/);
+  assert.ok(html.indexOf('id="photo-credits"')>html.indexOf('id="restart"'));
+  assert.match(js,/\$\("photo-credits"\)\.hidden=\$\("left-photo-credit"\)\.hidden&&\$\("right-photo-credit"\)\.hidden/);
+  assert.match(js,/credit\.hidden=false;refreshPhotoCredits\(\)/);
+});
