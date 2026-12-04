@@ -90,6 +90,10 @@ The quiz now uses the 300 distinct imported top-300 candidate players for server
 
 Leaderboard nicknames open a public profile showing all-time, current weekly and monthly bests and today's daily result. Players can opt in to publishing achievements, their current playing streak, aggregate completed friend-match results, and up to 30 completed daily results using the trophy cabinet setting. Detailed activity is private by default, including for existing nicknames. The profile API deliberately excludes guest ownership tokens, internal IDs, private invitations, opponent identities and unfinished friend scores. Copy profile link creates a URL containing the nickname only.
 
+## Pre-launch data audit
+
+See [the 4 December 2026 catalogue and source audit](docs/prelaunch-data-audit.md). Eight players and 38 fields were spot-checked against external totals; differences in source definitions require reconciliation. No public reuse permission has been established, and the provisional catalogue remains unverified. No production data or scores were changed.
+
 ## Roadmap
 
 1. Agree a reproducible top-300 selection rule (proposed: appearances during the period, with deterministic tie-breaks), obtain an appropriately reusable source, reconcile records and populate all supported fields.
