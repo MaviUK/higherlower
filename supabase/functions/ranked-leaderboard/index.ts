@@ -13,8 +13,8 @@ Deno.serve(async req=>{
   if(b.action==="board"||b.action==="daily_board"){fn=b.action==="board"?"hl_ranked_board":"hl_daily_board";params={};}
   else if(b.action==="game_catalog"){fn="hl_game_catalog";params={};}
   else if(b.action==="practice_round"){
-   const metrics=["goals","appearances","assists","minutes","yellow_cards","red_cards","wins","draws","losses","clean_sheets","international_caps","international_goals","height_cm","weight_kg","win_percentage","goals_per_appearance","assists_per_appearance","minutes_per_appearance"];
-   const validPair=(k:unknown)=>typeof k==="string"&&k.length<=100&&/^pl-[0-9]+\|pl-[0-9]+\|[a-z_]+$/.test(k)&&metrics.includes(k.split("|")[2]);
+   const metrics=["goals","appearances","assists","minutes","yellow_cards","red_cards","wins","draws","losses","international_caps","international_goals","height_cm","weight_kg","win_percentage","goals_per_appearance","assists_per_appearance","minutes_per_appearance"];
+   const validPair=(k:unknown)=>typeof k==="string"&&k.length<=100&&/^pl-[0-9]+\|pl-[0-9]+\|[a-z_]+$/.test(k)&&(metrics.includes(k.split("|")[2])||k.split("|")[2]==="clean_sheets");
    if(!Array.isArray(b.used)||b.used.length>1000||!b.used.every(validPair)||!Array.isArray(b.recent)||b.recent.length>600||!b.recent.every(validPair)||!(b.previous===null||typeof b.previous==="string"&&/^pl-[0-9]+$/.test(b.previous))||!["mixed",...metrics].includes(b.mode))return send({error:"invalid_request"},400);
    fn="hl_practice_round";params={p_used:b.used,p_previous:b.previous,p_recent:b.recent,p_mode:b.mode};
   }
