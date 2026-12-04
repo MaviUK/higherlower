@@ -46,7 +46,7 @@ Deno.serve(async req=>{
    if(!isSecret(b.token))return send({error:"invalid_profile"},400);
    // Resolve all devices to the same owner before calling any competitive RPC.
    // Never return the owner hash to the browser.
-   if(!["start","daily_start","friend_create","friend_join","answer","daily_answer","friend_answer","achievements","profile_visibility","recovery_issue","recovery_revoke"].includes(b.action))return send({error:"invalid_action"},400);
+   if(!["start","daily_start","friend_create","friend_join","answer","daily_answer","friend_answer","next_question","achievements","profile_visibility","recovery_issue","recovery_revoke"].includes(b.action))return send({error:"invalid_action"},400);
    const auth=await rpc("hl_guest_authorize",{p_presented_hash:await hash(b.token),p_action:b.action});
    if(auth?.error==="rate_limited"){
     const seconds=Math.max(1,Math.min(60,Number(auth.retry_after)||60));
@@ -77,8 +77,11 @@ Deno.serve(async req=>{
    else if(b.action==="start"||b.action==="daily_start"){
     if(typeof b.nickname!=="string"||! /^[A-Za-z0-9][A-Za-z0-9 _-]{1,23}$/.test(b.nickname)||b.nickname.trim()!==b.nickname)return send({error:"invalid_profile"},400);
     fn=b.action==="daily_start"?"hl_start_daily":"hl_start_ranked";params={p_token_hash,p_nickname:b.nickname};
+   }else if(b.action==="next_question"){
+    if(typeof b.run_id!=="string"||!uuid.test(b.run_id)||!["ranked","daily","friend"].includes(b.mode))return send({error:"invalid_request"},400);
+    fn="hl_open_timed_question";params={p_token_hash,p_run_id:b.run_id,p_mode:b.mode};
    }else if(b.action==="answer"||b.action==="daily_answer"||b.action==="friend_answer"){
-    if(typeof b.run_id!=="string"||!uuid.test(b.run_id)||typeof b.round_id!=="string"||!uuid.test(b.round_id)||!["higher","lower"].includes(b.guess))return send({error:"invalid_answer"},400);
+    if(typeof b.run_id!=="string"||!uuid.test(b.run_id)||typeof b.round_id!=="string"||!uuid.test(b.round_id)||!["higher","lower","timeout"].includes(b.guess))return send({error:"invalid_answer"},400);
     fn=b.action==="friend_answer"?"hl_friend_answer":b.action==="daily_answer"?"hl_answer_daily":"hl_answer_ranked";params={p_token_hash,p_run_id:b.run_id,p_round_id:b.round_id,p_guess:b.guess};
    }else return send({error:"invalid_action"},400);
   }
