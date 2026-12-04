@@ -1,5 +1,4 @@
-// Browser app. Only the public, read-only Supabase publishable key is used.
-const API = "https://stayxudhioyzpcpdaqwh.supabase.co/rest/v1/players";
+// Browser app. Questions are drawn server-side; only the publishable key is used.
 const KEY = "sb_publishable_GDPYMWrkdJd0g6D5N0LdGA_j1U3-RXi";
 const BASE_METRICS = [
   ["goals","Goals"],["appearances","Appearances"],["assists","Assists"],
@@ -134,11 +133,17 @@ export function scorecardLink(origin,pathname,card){
   if(card?.kind==="friend"&&parseChallengeId(card.challengeId))url.searchParams.set("challenge",card.challengeId);
   return url.href;
 }
+export function recentPracticePairs(value){
+  return Array.isArray(value)?value.filter(k=>typeof k==="string"&&k.length<=100&&/^pl-[0-9]+\|pl-[0-9]+\|[a-z_]+$/.test(k)&&METRICS.some(([m])=>m===k.split("|")[2])).slice(-600):[];
+}
 function mount() {
   const $=id=>document.getElementById(id);
   const label=key=>METRICS.find(([k])=>k===key)?.[1] || key;
   const initial=name=>name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase();
-  let players=[], mode="mixed", score=0, best=0, round=null, used=new Set(), phase="loading";
+  let catalogueCount=0, mode="mixed", score=0, best=0, round=null, used=new Set(), phase="loading";
+  const practiceHistoryKey="higherlower-practice-recent-v2";
+  let practiceRecent=[];
+  try{practiceRecent=recentPracticePairs(JSON.parse(localStorage.getItem(practiceHistoryKey)||"[]"));}catch{}
   let ranked=false, daily=false, friend=false, dailyDay="", boardMode="all", runId=null, rankedQuestion=null, pendingQuestion=null, pendingGuess=null, busy=false, boardVersion=0;
   let friendId=parseChallengeId(new URLSearchParams(location.search).get("challenge")), friendRequest=null, friendStatusVersion=0;
   const tokenKey="higherlower-ranked-token-v1", nameKey="higherlower-ranked-name-v1", requestKey="higherlower-friend-request-v1";
@@ -244,7 +249,7 @@ function mount() {
   $("share-native").addEventListener("click",shareScorecard);
   function updateFriendLink(){
     const has=!!friendId;
-    $("friend-invite").hidden=!has;$("friend-join").hidden=!has;$("friend-join").disabled=busy||!has||!players.length;
+    $("friend-invite").hidden=!has;$("friend-join").hidden=!has;$("friend-join").disabled=busy||!has||!catalogueCount;
     if(!has)return;
     const url=new URL(location.pathname,location.origin);url.searchParams.set("challenge",friendId);
     $("friend-link").value=url.href;$("friend-share").hidden=typeof navigator.share!=="function";
@@ -445,12 +450,12 @@ function mount() {
   function selectBoard(value){boardMode=value;$("board-period").textContent={all:"All-time",daily:"Daily",weekly:"Weekly",monthly:"Monthly"}[value];for(const key of ["all","daily","weekly","monthly"])$("board-"+key).setAttribute("aria-pressed",String(value===key));$("board-table").hidden=true;$("board-tag").textContent="Loading selected rankings…";refreshBoard();}
   function dailyProgress(){ $("daily-progress").hidden=!daily&&!friend; if(friend)$("daily-progress").textContent="Friend challenge · "+score+"/10 correct · "+(phase==="finished"?"Attempt complete":"One attempt"); else if(daily)$("daily-progress").textContent=dailyDay+" · "+score+"/10 correct · "+(phase==="finished"?"Attempt complete":"One attempt today"); }
   function lockControls(active){
-    busy=active;$("rank-start").disabled=active;$("daily-start").disabled=active;$("friend-create").disabled=active||!players.length;$("friend-join").disabled=active||!friendId||!players.length;
-    $("practice-start").disabled=active;$("mode").disabled=active||ranked;
+    busy=active;$("rank-start").disabled=active||!catalogueCount;$("daily-start").disabled=active||!catalogueCount;$("friend-create").disabled=active||!catalogueCount;$("friend-join").disabled=active||!friendId||!catalogueCount;
+    $("practice-start").disabled=active;$("mode").disabled=active||ranked||!catalogueCount;
     for(const id of ["next","again","restart"])$(id).disabled=active;
   }
   function showRankedQuestion(q){
-    rankedQuestion=q;pendingQuestion=null;pendingGuess=null;phase="guess";setShareRun(null);delete $("game").dataset.outcome;
+    rankedQuestion=q;pendingQuestion=null;pendingGuess=null;phase="guess";$("next").textContent="Next player →";setShareRun(null);delete $("game").dataset.outcome;
     $("category").textContent=label(q.metric);
     $("category").previousElementSibling.textContent=BIO.has(q.metric)?"Compare their player profiles":"Compare their Premier League";
     $("left-name").textContent=q.a_name;$("right-name").textContent=q.b_name;
@@ -537,31 +542,44 @@ function mount() {
   function setButtons(active) {$("higher").disabled=!active;$("lower").disabled=!active;}
   function showFeedback(text,kind="") {$("feedback").textContent=text;$("feedback").className="message"+(kind?" "+kind:"");}
   function finish(message) {phase="finished";setButtons(false);$("next").hidden=true;$("again").hidden=false;$("restart").hidden=true;showFeedback(message);}
-  function display(previous=null) {
-    round=nextRound(players,mode,used,previous);
-    if(!round) {finish("No unused matchups left. Final score: "+score+".");return;}
-    used.add(pairKey(round.a,round.b,round.metric));
-    const {a,b,metric}=round;
-    phase="guess";delete $("game").dataset.outcome;
-    $("category").textContent=label(metric);
-    $("category").previousElementSibling.textContent=BIO.has(metric)?"Compare their player profiles":"Compare their Premier League";
-    $("left-name").textContent=a.name;$("right-name").textContent=b.name;
-    $("left-initials").textContent=initial(a.name);$("right-initials").textContent=initial(b.name);
-    $("left-value").textContent=formatValue(a[metric],metric);$("right-value").textContent="?";
-    $("left-label").textContent=label(metric);$("right-label").textContent=label(metric);
-    setButtons(true);$("next").hidden=true;$("again").hidden=true;$("restart").hidden=false;showFeedback("");
+  async function display(previous=null) {
+    if(busy)return;
+    if(used.size>=1000){finish("Maximum run reached. Final score: "+score+".");return;}
+    lockControls(true);phase="loading";setButtons(false);$("next").hidden=true;$("again").hidden=true;showFeedback("Loading a fresh matchup…");
+    try{
+      const q=await rankedApi("practice_round",{used:[...used],previous,recent:practiceRecent,mode});
+      if(q===null){finish("No unused matchups left. Final score: "+score+".");return;}
+      if(!q||typeof q.a_name!=="string"||typeof q.b_name!=="string"||typeof q.a_slug!=="string"||typeof q.b_slug!=="string"||q.a_slug===q.b_slug||!Number.isFinite(q.a_value)||!Number.isFinite(q.b_value)||q.a_value===q.b_value||!METRICS.some(([m])=>m===q.metric)||typeof q.pair_key!=="string"||used.has(q.pair_key))throw Error("Invalid question");
+      round=q;used.add(q.pair_key);
+      practiceRecent=recentPracticePairs([...practiceRecent,q.pair_key]);
+      try{localStorage.setItem(practiceHistoryKey,JSON.stringify(practiceRecent));}catch{}
+      phase="guess";delete $("game").dataset.outcome;
+      $("category").textContent=label(q.metric);
+      $("category").previousElementSibling.textContent=BIO.has(q.metric)?"Compare their player profiles":"Compare their Premier League";
+      $("left-name").textContent=q.a_name;$("right-name").textContent=q.b_name;
+      $("left-initials").textContent=initial(q.a_name);$("right-initials").textContent=initial(q.b_name);
+      $("left-value").textContent=formatValue(q.a_value,q.metric);$("right-value").textContent="?";
+      $("left-label").textContent=label(q.metric);$("right-label").textContent=label(q.metric);
+      setButtons(true);$("next").hidden=true;$("again").hidden=true;$("restart").hidden=false;showFeedback("");
+    }catch(error){
+      phase="practice_retry";setButtons(false);$("next").hidden=false;$("next").textContent="Retry question";
+      $("restart").hidden=false;showFeedback("Could not load a question. Tap Retry question to continue.","bad");
+      practiceRetryPrevious=previous;
+    }finally{lockControls(false);}
   }
-  function start() {if(friend)return startFriend(false);if(ranked)return startRanked(daily);mode=$("mode").value;score=0;best=readBest();used=new Set();updateScores();display();}
+  let practiceRetryPrevious=null;
+  function start() {if(busy)return;if(friend)return startFriend(false);if(ranked)return startRanked(daily);mode=$("mode").value;score=0;best=readBest();round=null;used=new Set();practiceRetryPrevious=null;updateScores();display();}
   function answer(guess) {
     if(ranked)return rankedAnswer(guess);
-    if(phase!=="guess"||!round)return;
+    if(busy||phase!=="guess"||!round)return;
     phase="revealed";setButtons(false);
-    $("right-value").textContent=formatValue(round.b[round.metric],round.metric);
-    const correct=isCorrect(round,guess);
+    $("right-value").textContent=formatValue(round.b_value,round.metric);
+    const correct=guess==="higher"?round.b_value>round.a_value:round.b_value<round.a_value;
     $("game").dataset.outcome=correct?"correct":"incorrect";
     if(correct) {
       score++;if(score>best){best=score;saveBest();}updateScores();
-      showFeedback("Correct! Keep the streak going.","good");$("next").hidden=false;
+      if(score>=1000){finish("Maximum run reached. Final score: "+score+".");return;}
+      showFeedback("Correct! Keep the streak going.","good");$("next").textContent="Next player →";$("next").hidden=false;
     } else {
       phase="finished";showFeedback("Game over! Your streak: "+score+".","bad");
       $("again").hidden=false;$("restart").hidden=true;
@@ -569,28 +587,24 @@ function mount() {
   }
   $("higher").addEventListener("click",()=>answer("higher"));
   $("lower").addEventListener("click",()=>answer("lower"));
-  $("next").addEventListener("click",()=>{if(phase==="revealed"){if(ranked&&pendingQuestion)showRankedQuestion(pendingQuestion);else if(!ranked)display(round.b);}});
+  $("next").addEventListener("click",()=>{if(busy)return;if(phase==="practice_retry"&&!ranked){$("next").textContent="Next player →";display(practiceRetryPrevious);return;}if(phase==="revealed"){if(ranked&&pendingQuestion)showRankedQuestion(pendingQuestion);else if(!ranked&&round)display(round.b_slug);}});
   $("again").addEventListener("click",start);$("restart").addEventListener("click",start);
   $("mode").addEventListener("change",start);
   async function load(){
     phase="loading";$("status").hidden=false;$("game").hidden=true;$("mode").disabled=true;$("retry").hidden=true;
     $("load-message").textContent="Loading player statistics…";
     try {
-      const fields=["slug","name","data_status","first_season","last_season",...BASE_METRICS.map(([k])=>k)].join(",");
-      const url=API+"?select="+encodeURIComponent(fields)+"&order=slug.asc&limit=1000";
-      const response=await fetch(url,{headers:{apikey:KEY},signal:AbortSignal.timeout(12000)});
-      if(!response.ok)throw new Error("Stats API returned "+response.status);
-      const data=await response.json();
-      if(!Array.isArray(data))throw new Error("Invalid dataset");
-      players=data.filter(p=>typeof p.slug==="string"&&typeof p.name==="string"&&p.name.trim()&&["pilot","verified"].includes(p.data_status)&&p.first_season===2006&&p.last_season===2025).map(withDerivedMetrics);
-      const metrics=availableMetrics(players);
-      if(!metrics.length)throw new Error("Not enough comparable player statistics");
+      const data=await rankedApi("game_catalog");
+      if(!data||!Number.isInteger(data.player_count)||data.player_count<2||!Array.isArray(data.metrics))throw Error("Invalid catalogue");
+      const metrics=METRICS.filter(([key])=>data.metrics.includes(key));
+      if(!metrics.length)throw Error("Not enough comparable player statistics");
+      catalogueCount=data.player_count;
       $("mode").replaceChildren(new Option("Mixed statistics","mixed"),...metrics.map(([k,v])=>new Option(v,k)));
-      const pilot=players.some(p=>p.data_status==="pilot");
-      $("dataset").textContent=(pilot?"Pilot dataset":"Player dataset")+" · "+players.length+" players · 2006/07–2025/26 · personal best on this device";
+      $("catalogue-label").textContent=catalogueCount+" players · "+metrics.length+" categories"+(data.provisional?" · Provisional test edition":"");
+      $("dataset").textContent=(data.provisional?"Provisional test catalogue":"Player catalogue")+" · "+catalogueCount+" players · 2006/07–2025/26 · practice best on this device";
       $("status").hidden=true;$("game").hidden=false;$("mode").disabled=false;$("rank-start").disabled=false;$("daily-start").disabled=false;$("friend-create").disabled=false;updateFriendLink();start();
     } catch(error) {
-      console.error(error);$("load-message").textContent="Player statistics are temporarily unavailable. Please try again.";$("retry").hidden=false;
+      catalogueCount=0;console.error(error);$("load-message").textContent="Player statistics are temporarily unavailable. Please try again.";$("retry").hidden=false;
     }
   }
   $("retry").addEventListener("click",load);load();
