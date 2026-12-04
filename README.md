@@ -82,6 +82,8 @@ Completed ranked and daily runs, unlocked achievement collections and completed 
 
 ## Expanded provisional quiz and rotation
 
+Clean sheets are retained as source data but excluded from all gameplay categories, because they are not a meaningful universal comparison across positions. The 300-player catalogue now offers 13 available categories.
+
 The quiz now uses the 300 distinct imported top-300 candidate players for server-generated questions, rather than the original 15 pilot rows. This is a provisional testing edition; independent accuracy checks and public reuse clearance remain outstanding. Draft records remain unavailable to direct public catalogue queries. The game API supplies catalogue counts, available categories and individual questions (practice includes the answer because its score is local). Ranked rounds retain the 600 most recent pair keys across games, practice retains its own recent history on the device, and both prioritize unseen or least-recently-seen challengers, then less-recent pairs and categories. Daily and friend decks use the same rotation within each newly generated deck. Previously generated decks and scores are preserved. Null and tied statistics are excluded. A 30-round database test produced 31 distinct players with no repeated challenger. The browser no longer downloads the 15-player catalogue.
 
 ## Roadmap
