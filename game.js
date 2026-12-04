@@ -453,7 +453,7 @@ function mount() {
       if(["run_expired","round_answered","invalid_answer","challenge_expired","challenge_finished"].includes(error.code)){
         phase="finished";$("next").hidden=true;$("again").hidden=true;$("restart").hidden=true;dailyProgress();showFeedback(error.message+" Use Join / resume above to check your attempt.","bad");refreshFriendStatus();
       }else{
-        showFeedback(e.code==="rate_limited"?e.message:"Answer not confirmed. Tap the same answer to retry.","bad");$("higher").disabled=guess!=="higher";$("lower").disabled=guess!=="lower";
+        showFeedback(error.code==="rate_limited"?error.message:"Answer not confirmed. Tap the same answer to retry.","bad");$("higher").disabled=guess!=="higher";$("lower").disabled=guess!=="lower";
       }
     }finally{lockControls(false);}
   }
