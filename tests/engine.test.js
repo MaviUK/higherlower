@@ -129,3 +129,10 @@ test("scorecards only contain appropriate confirmed result fields",()=>{
  assert.equal(scorecardLink("https://example.com","/index.html?token=secret",ranked),"https://example.com/index.html");
  assert.equal(scorecardLink("https://example.com","/",result),"https://example.com/?challenge="+id);
 });
+
+import {recentPracticePairs} from "../game.js";
+test("practice history is bounded and accepts only valid catalogue pair keys",()=>{
+ const valid=Array.from({length:650},(_,i)=>"pl-"+(i+1)+"|pl-900|goals");
+ assert.deepEqual(recentPracticePairs([null,"secret","pl-1|pl-2|age",...valid]),valid.slice(-600));
+ assert.deepEqual(recentPracticePairs(null),[]);
+});
