@@ -106,3 +106,7 @@ All registered-guest competitive API actions now resolve the owner identity and 
 2. Add player metadata and licensed photos where available.
 3. Introduce server-generated rounds and server-validated score submission with a shared leaderboard, daily challenges and abuse controls. Ranked pilot leaderboard implemented; practice scores stay local. Daily challenge implemented; stronger abuse controls remain future work.
 4. Deploy and run end-to-end browser tests against the live API and site.
+
+## Provisional player photographs
+
+`portraits.json` is the explicitly released subset of the private portrait review queue. The initial set contains 243 metadata-checked Commons candidates with source, title, creator and licence links; individual visual review is pending. The 57 flagged candidates remain private. Photos are displayed unaltered apart from resizing; images load from Wikimedia with no referrer. Any failed or absent image falls back to initials. No image is marked approved merely by publication in this test edition. To withdraw a photo, remove its manifest record and redeploy. The photo catalogue contains no user data. The existing statistics reuse/verification hold and noindex header remain in place.
