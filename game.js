@@ -174,9 +174,12 @@ function mount() {
   const portraits=fetch("./portraits.json",{signal:AbortSignal.timeout(10000)})
     .then(r=>{if(!r.ok)throw Error("Portrait catalogue unavailable");return r.json();})
     .then(portraitCatalog).catch(()=>new Map());
+  function refreshPhotoCredits(){
+    $("photo-credits").hidden=$("left-photo-credit").hidden&&$("right-photo-credit").hidden;
+  }
   function renderPortrait(side,name,allowPhoto=true,fallback=initial(name)){
     const version=++portraitVersions[side],tile=$(side+"-initials"),credit=$(side+"-photo-credit");
-    tile.textContent=fallback;tile.classList.remove("has-photo");credit.hidden=true;credit.replaceChildren();
+    tile.textContent=fallback;tile.classList.remove("has-photo");credit.hidden=true;credit.replaceChildren();refreshPhotoCredits();
     if(!allowPhoto)return;
     portraits.then(catalogue=>{
       if(version!==portraitVersions[side])return;
@@ -185,14 +188,14 @@ function mount() {
       img.alt="";img.decoding="async";img.referrerPolicy="no-referrer";
       img.addEventListener("load",()=>{
         if(version!==portraitVersions[side])return;
-        const source=document.createElement("a");source.href=p.source;source.textContent=p.author+" · "+p.title.replace(/^File:/,"");
+        const source=document.createElement("a");source.href=p.source;source.textContent=name+" — "+p.author+" · "+p.title.replace(/^File:/,"");
         source.target="_blank";source.rel="noopener noreferrer";
         const licence=document.createElement("a");licence.href=p.license_url;licence.textContent=p.license;licence.target="_blank";licence.rel="noopener noreferrer";
         tile.replaceChildren(img);tile.classList.add("has-photo");
-        credit.replaceChildren(source,document.createTextNode(" · "),licence);credit.hidden=false;
+        credit.replaceChildren(source,document.createTextNode(" · "),licence);credit.hidden=false;refreshPhotoCredits();
       },{once:true});
       // Keep initials if the image is unavailable or deleted.
-      img.addEventListener("error",()=>{if(version===portraitVersions[side]){tile.textContent=fallback;tile.classList.remove("has-photo");credit.hidden=true;credit.replaceChildren();}},{once:true});
+      img.addEventListener("error",()=>{if(version===portraitVersions[side]){tile.textContent=fallback;tile.classList.remove("has-photo");credit.hidden=true;credit.replaceChildren();refreshPhotoCredits();}},{once:true});
       img.src=p.url;
     });
   }
