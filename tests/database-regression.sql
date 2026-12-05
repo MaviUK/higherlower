@@ -37,7 +37,7 @@ begin
   wrong:=case when ans='higher' then 'lower' else 'higher' end;
   r:=public.hl_answer_ranked(t1,run1,rid,ans);
   if (r->>'score')::int is distinct from 1 or (r->>'correct')::boolean is distinct from true
-     or r->'next_question'?'b_value' then raise exception 'Ranked correct score/answer leak %',r;end if;
+     or r?'next_question' or r->>'next_ready' is distinct from 'true' then raise exception 'Ranked correct score/answer leak %',r;end if;
   if public.hl_answer_ranked(t1,run1,rid,ans) is distinct from r then raise exception 'Ranked retry not idempotent';end if;
   if public.hl_answer_ranked(t1,run1,rid,wrong)->>'error' is distinct from 'round_answered' then raise exception 'Ranked answer replacement allowed';end if;
   if public.hl_answer_ranked(t2,run1,rid,ans)->>'error' is distinct from 'run_expired' then raise exception 'Cross-profile scoring allowed';end if;
@@ -46,8 +46,17 @@ begin
     or not (public.hl_period_board('monthly')->'entries' @> jsonb_build_array(jsonb_build_object('nickname',n1,'score',1))) then raise exception 'Ranked board score missing';end if;
   select question into q from public.hl_ranked_guests where token_hash=t1;
   perform pg_sleep(.27);
-  wrong:=case when (q->>'b_value')::numeric>(q->>'a_value')::numeric then 'lower' else 'higher' end;
-  r:=public.hl_answer_ranked(t1,run1,(q->>'id')::uuid,wrong);
+  ans:=case when (q->>'b_value')::numeric>(q->>'a_value')::numeric then 'higher' else 'lower' end;
+  if public.hl_answer_ranked(t1,run1,(q->>'id')::uuid,ans)->>'error' is distinct from 'round_not_open' then raise exception 'Unopened question accepted';end if;
+  if public.hl_open_timed_question(t2,run1,'ranked')->>'error' is distinct from 'run_expired' then raise exception 'Cross-profile question opening allowed';end if;
+  p:=public.hl_open_timed_question(t1,run1,'ranked');
+  if p->'question' is distinct from public.hl_public_question(q) or (p->>'time_left_ms')::int not between 14000 and 15000 then raise exception 'Next question clock incorrect';end if;
+  update public.hl_ranked_guests set question_opened_at=clock_timestamp()-interval '16 seconds' where token_hash=t1;
+  p:=public.hl_open_timed_question(t1,run1,'ranked');
+  if p->>'time_left_ms' is distinct from '0' then raise exception 'Reopening reset expired clock';end if;
+  r:=public.hl_answer_ranked(t1,run1,(q->>'id')::uuid,ans);
+  if r->>'timed_out' is distinct from 'true' or r->>'correct' is distinct from 'false' then raise exception 'Late correct ranked guess earned credit';end if;
+  if public.hl_answer_ranked(t1,run1,(q->>'id')::uuid,ans) is distinct from r then raise exception 'Late answer retry not idempotent';end if;
   if (r->>'finished')::boolean is distinct from true or (r->>'score')::int is distinct from 1 then raise exception 'Ranked wrong-answer result';end if;
   if not (public.hl_achievement_status(t1)->'earned' @> '[{"code":"debut"}]'::jsonb) then raise exception 'Debut absent';end if;
 
@@ -67,12 +76,16 @@ begin
     if public.hl_answer_daily(t1,run1,rid,ans) is distinct from r then raise exception 'Daily retry failed';end if;
     if i<9 then
       p:=public.hl_start_daily(t1,n1);
-      if p->>'run_id' is distinct from run1::text or (p->>'score')::int is distinct from i+1 or p->'question' is distinct from r->'next_question' then raise exception 'Daily resume failed';end if;
+      if p->>'run_id' is distinct from run1::text or (p->>'score')::int is distinct from i+1 or p->'question' is distinct from public.hl_public_question(deck->(i+1)) or r?'next_question' or r->>'next_ready' is distinct from 'true' then raise exception 'Daily resume failed';end if;
     end if;
   end loop;
   if (r->>'finished')::boolean is distinct from true or public.hl_start_daily(t1,n1)->>'finished' is distinct from 'true' then raise exception 'Daily completion/reset failed';end if;
-  q:=deck->0;wrong:=case when (q->>'b_value')::numeric>(q->>'a_value')::numeric then 'lower' else 'higher' end;
-  r:=public.hl_answer_daily(t2,run2,(q->>'id')::uuid,wrong);
+  q:=deck->0;ans:=case when (q->>'b_value')::numeric>(q->>'a_value')::numeric then 'higher' else 'lower' end;
+  update public.hl_daily_attempts set question_opened_at=clock_timestamp()-interval '16 seconds' where token_hash=t2 and challenge_date=d;
+  p:=public.hl_start_daily(t2,n2);
+  if p->>'time_left_ms' is distinct from '0' then raise exception 'Daily resume restarted the clock';end if;
+  r:=public.hl_answer_daily(t2,run2,(q->>'id')::uuid,ans);
+  if r->>'timed_out' is distinct from 'true' or r->>'correct' is distinct from 'false' then raise exception 'Late daily answer accepted';end if;
   if (r->>'finished')::boolean is distinct from true or (r->>'score')::int is distinct from 0 then raise exception 'Daily wrong answer';end if;
   if not (public.hl_daily_board()->'entries' @> jsonb_build_array(jsonb_build_object('nickname',n1,'score',10))) then raise exception 'Daily leaderboard missing';end if;
   if (select best_score from public.hl_ranked_guests where token_hash=t1)<>1 then raise exception 'Daily contaminated ranked score';end if;
@@ -99,7 +112,12 @@ begin
   if (r->>'score')::int is distinct from 1 or public.hl_friend_answer(t1,run1,rid,ans) is distinct from r then raise exception 'Friend score or retry';end if;
   if public.hl_friend_join(t1,n1,cid)->>'score' is distinct from '1' then raise exception 'Friend resume failed';end if;
   if public.hl_friend_status(cid)->'players'->0->>'score' is not null then raise exception 'Premature opponent score';end if;
-  r:=public.hl_friend_answer(t2,run2,rid,wrong);
+  update public.hl_friend_attempts set question_opened_at=clock_timestamp()-interval '16 seconds' where run_id=run2;
+  p:=public.hl_friend_join(t2,n2,cid);
+  if p->>'time_left_ms' is distinct from '0' then raise exception 'Friend resume restarted the clock';end if;
+  r:=public.hl_friend_answer(t2,run2,rid,'timeout');
+  if r->>'timed_out' is distinct from 'true' or r->>'score' is distinct from '0' then raise exception 'Friend timeout failed';end if;
+  if public.hl_friend_answer(t2,run2,rid,'timeout') is distinct from r then raise exception 'Friend timeout retry failed';end if;
   if (r->>'finished')::boolean is distinct from true then raise exception 'Friend guest did not finish';end if;
   q:=deck->1;perform pg_sleep(.27);
   wrong:=case when (q->>'b_value')::numeric>(q->>'a_value')::numeric then 'lower' else 'higher' end;
@@ -121,8 +139,10 @@ begin
     or has_function_privilege('anon','public.hl_answer_ranked(text,uuid,uuid,text)','execute')
     or has_function_privilege('anon','public.hl_answer_daily(text,uuid,uuid,text)','execute')
     or has_function_privilege('anon','public.hl_friend_answer(text,uuid,uuid,text)','execute')
+    or has_function_privilege('anon','public.hl_open_timed_question(text,uuid,text)','execute')
+    or has_function_privilege('authenticated','public.hl_open_timed_question(text,uuid,text)','execute')
     or has_function_privilege('anon','public.hl_game_metrics()','execute')
     or has_function_privilege('anon','public.hl_set_profile_visibility(text,boolean)','execute') then raise exception 'Unsafe direct access';end if;
 end $qa$;
-select 'PASS' as regression, '30 practice rounds / 31 distinct players; ranked retries and 3 boards; 10-question daily completion and seven-day badges; friend invitations and results; profile privacy; UK boundaries; direct grants' as coverage;
+select 'PASS' as regression, '30 practice rounds / 31 distinct players; ranked retries and 3 boards; 10-question daily completion and seven-day badges; friend invitations and results; profile privacy; UK boundaries; direct grants; 15-second deadline; unopened round gate; expired resume; timeout retries' as coverage;
 rollback;
