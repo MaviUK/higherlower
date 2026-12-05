@@ -89,3 +89,21 @@ test("recovery controls use explicit private-code actions and persist retry cred
  assert.match(edge,/429,\{"Retry-After":String\(seconds\)\}/);
  assert.match(edge,/const p_token_hash=auth.owner_hash/);
 });
+
+test("game and start control precede account setup, and mobile keeps the score visible",()=>{
+  assert.ok(html.indexOf('id="game"')<html.indexOf('id="ranked-play"'));
+  assert.ok(html.indexOf('id="practice-play"')<html.indexOf('id="game"'));
+  assert.match(html,/id="game" hidden aria-label="Game" tabindex="-1"/);
+  assert.match(html,/header \{ position:sticky; top:0;/);
+  assert.match(html,/#game,#ranked-play,#play-area \{ scroll-margin-top:76px; \}/);
+  assert.match(html,/@media \(max-height:500px\) and \(orientation:landscape\)/);
+});
+test("catalogue load and category changes cannot automatically consume practice time",()=>{
+  const load=js.slice(js.indexOf("  async function load(){"));
+  assert.match(load,/phase="practice_ready"/);
+  assert.doesNotMatch(load,/updateFriendLink\(\);start\(\)/);
+  assert.match(js,/\$\("practice-play"\)\.addEventListener\("click",\(\)=>\{if\(phase==="practice_ready"/);
+  assert.match(js,/revealGame\(\);startClock\(\)/);
+  assert.match(js,/revealGame\(\);startClock\(timeLeft\)/);
+  assert.match(js,/scrollIntoView\(\{block:"start",behavior:"instant"\}\)/);
+});
