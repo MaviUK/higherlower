@@ -8,7 +8,9 @@ const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 test("provisional portrait set has unique names and valid credited Commons metadata",()=>{
   const catalogue=portraitCatalog(data);
   assert.equal(catalogue.size,data.portraits.length);
-  assert.ok(catalogue.size>0&&catalogue.size<=300);
+  assert.equal(catalogue.size,300);
+  assert.equal(new Set(data.portraits.map(p=>p.url)).size,300);
+  for(const name of ["Gabriel Magalhães","Ollie Watkins","Harry Kane","Son Heung-Min","Mohamed Salah","Declan Rice"])assert.ok(catalogue.has(name),"Missing "+name);
   assert.equal(new Set(data.portraits.map(p=>p.slug)).size,catalogue.size);
   assert.ok(data.portraits.every(p=>/^pl-\d+$/.test(p.slug)));
 });
