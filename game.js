@@ -225,6 +225,28 @@ export const ROUND_TIME_MS=15000;
 export function remainingRoundTime(deadline,now){
   return Math.max(0,Math.min(ROUND_TIME_MS,deadline-now));
 }
+export const AUTO_ADVANCE_MS=2000;
+// Cancel stale callbacks as well as pending timers when switching rounds.
+export function createAutoAdvance({advance,canAdvance,delay=AUTO_ADVANCE_MS,schedule=setTimeout,cancel=clearTimeout}){
+  let timer=null,generation=0;
+  function stop(){
+    generation++;
+    if(timer!==null)cancel(timer);
+    timer=null;
+  }
+  function arm(){
+    stop();
+    if(!canAdvance())return false;
+    const version=generation;
+    timer=schedule(()=>{
+      if(version!==generation)return;
+      timer=null;generation++;
+      if(canAdvance())advance();
+    },delay);
+    return true;
+  }
+  return {arm,stop};
+}
 function mount() {
   const $=id=>document.getElementById(id);
   const label=key=>METRICS.find(([k])=>k===key)?.[1] || key;
@@ -266,6 +288,25 @@ function mount() {
   let practiceRecent=[];
   try{practiceRecent=recentPracticePairs(JSON.parse(localStorage.getItem(practiceHistoryKey)||"[]"));}catch{}
   let ranked=false, daily=false, friend=false, dailyDay="", boardMode="all", runId=null, rankedQuestion=null, pendingQuestion=null, pendingGuess=null, busy=false, boardVersion=0;
+  const autoNextKey="higherlower-auto-next-v1";
+  const autoNext=$("auto-next");
+  let autoEligible=false;
+  try{autoNext.checked=localStorage.getItem(autoNextKey)!=="off";}catch{}
+  function canAdvanceAutomatically(){
+    if(!autoEligible||!autoNext.checked||busy||recoveryBusy||phase!=="revealed"||document.hidden||$("game").hidden||
+      $("next").hidden||document.querySelector("dialog[open]")||!(ranked?pendingQuestion:round))return false;
+    // Never pull a player back to a game they have scrolled away from.
+    const rect=$("game").getBoundingClientRect();
+    return rect.bottom>0&&rect.top<window.innerHeight;
+  }
+  const autoAdvance=createAutoAdvance({advance:advanceRound,canAdvance:canAdvanceAutomatically});
+  function scheduleCorrectReveal(){autoEligible=true;autoAdvance.arm();}
+  autoNext.addEventListener("change",()=>{
+    try{localStorage.setItem(autoNextKey,autoNext.checked?"on":"off");}catch{}
+    if(autoNext.checked)autoAdvance.arm();else autoAdvance.stop();
+  });
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)autoAdvance.stop();});
+  window.addEventListener("pagehide",()=>autoAdvance.stop());
   let roundDeadline=null, roundClock=null;
   function paintClock(ms){
     const seconds=Math.ceil(ms/1000);
@@ -579,13 +620,16 @@ function mount() {
   async function answerFriend(guess){
     if(busy||phase!=="guess"||!rankedQuestion||pendingGuess&&pendingGuess!==guess)return;
     stopClock(false);pendingGuess=guess;lockControls(true);setButtons(false);showFeedback(guess==="timeout"?"Time’s up — saving result…":"Checking answer…");
+    let advanceAfterAnswer=false;
     try{
       const data=await rankedApi("friend_answer",{token:guestToken,run_id:runId,round_id:rankedQuestion.id,guess});
       $("right-value").textContent=formatValue(data.revealed_value,rankedQuestion.metric);
       $("game").dataset.outcome=data.correct?"correct":"incorrect";
       score=data.score;updateScores();pendingGuess=null;pendingQuestion=data.next_ready===true;phase=data.finished?"finished":"revealed";dailyProgress();
       $("next").hidden=data.finished;$("restart").hidden=true;$("again").hidden=true;
+      $("next").textContent="Next player →";
       showFeedback(data.timed_out?"Time’s up! Challenge score: "+score+"/10.":data.finished?"Your challenge score: "+score+"/10. Check the result below.":"Correct! "+score+"/10.",data.correct?"good":"bad");
+      advanceAfterAnswer=data.correct===true&&!data.finished&&pendingQuestion;
       if(data.finished)refreshFriendStatus();
     }catch(error){
       if(["run_expired","round_answered","invalid_answer","challenge_expired","challenge_finished"].includes(error.code)){
@@ -593,7 +637,7 @@ function mount() {
       }else{
         showFeedback(error.code==="rate_limited"?error.message:"Answer not confirmed. Tap the same answer to retry.","bad");$("higher").disabled=guess!=="higher";$("lower").disabled=guess!=="lower";if(guess==="timeout"){$("next").hidden=false;$("next").textContent="Retry saving result";}
       }
-    }finally{lockControls(false);}
+    }finally{lockControls(false);if(advanceAfterAnswer)scheduleCorrectReveal();}
   }
   $("friend-create").addEventListener("click",()=>startFriend(true));
   $("friend-join").addEventListener("click",()=>startFriend(false));
@@ -769,6 +813,7 @@ function mount() {
   function selectBoard(value){boardMode=value;$("board-period").textContent={all:"All-time",daily:"Daily",weekly:"Weekly",monthly:"Monthly"}[value];for(const key of ["all","daily","weekly","monthly"])$("board-"+key).setAttribute("aria-pressed",String(value===key));$("board-table").hidden=true;$("board-tag").textContent="Loading selected rankings…";refreshBoard();}
   function dailyProgress(){ $("daily-progress").hidden=!daily&&!friend; if(friend)$("daily-progress").textContent="Friend challenge · "+score+"/10 correct · "+(phase==="finished"?"Attempt complete":"One attempt"); else if(daily)$("daily-progress").textContent=dailyDay+" · "+score+"/10 correct · "+(phase==="finished"?"Attempt complete":"One attempt today"); }
   function lockControls(active){
+    if(active){autoEligible=false;autoAdvance.stop();}
     busy=active;$("practice-play").disabled=active||!catalogueCount;$("recovery-open").disabled=active||(!confirmedProfile&&!!guestName);$("recovery-manage").disabled=active;$("rank-start").disabled=active||!catalogueCount;$("daily-start").disabled=active||!catalogueCount;$("friend-create").disabled=active||!catalogueCount;$("friend-join").disabled=active||!friendId||!catalogueCount;
     $("practice-start").disabled=active;$("mode").disabled=active||ranked||!catalogueCount;
     for(const id of ["next","again","restart"])$(id).disabled=active;
@@ -778,7 +823,8 @@ function mount() {
     $("status").hidden=true;$("ready-actions").hidden=true;$("game").hidden=false;
     const game=$("game");
     game.focus({preventScroll:true});
-    // New rounds are only rendered after an explicit play/next/restart action.
+    // New rounds are only rendered after a play/next/restart action or a
+    // confirmed correct answer with automatic progression enabled.
     // Instant scrolling avoids using up the answer window during an animation.
     const top=game.getBoundingClientRect().top;
     const mobile=matchMedia("(max-width: 650px)").matches;
@@ -829,6 +875,7 @@ function mount() {
     if(busy||phase!=="guess"||!rankedQuestion)return;
     if(pendingGuess&&pendingGuess!==guess)return;
     stopClock(false);pendingGuess=guess;lockControls(true);setButtons(false);showFeedback(guess==="timeout"?"Time’s up — saving result…":"Checking answer…");
+    let advanceAfterAnswer=false;
     try{
       const data=await rankedApi(daily?"daily_answer":"answer",{token:guestToken,run_id:runId,round_id:rankedQuestion.id,guess});
       $("right-value").textContent=formatValue(data.revealed_value,rankedQuestion.metric);
@@ -836,7 +883,8 @@ function mount() {
       score=data.score;best=data.best;updateScores();pendingGuess=null;pendingQuestion=data.next_ready===true;
       phase=data.finished?"finished":"revealed";dailyProgress();
       if(data.finished){$("again").hidden=daily;$("restart").hidden=true;$("next").hidden=true;showFeedback(data.timed_out?"Time’s up! "+(daily?"Daily score: "+score+"/10.":"Your streak: "+score+"."):daily?"Daily challenge complete: "+score+"/10. Return tomorrow.":data.correct?"All questions completed! Final streak: "+score+".":"Game over! Your streak: "+score+". Best: "+best+".",data.correct?"good":"bad");}
-      else{$("next").hidden=false;showFeedback(daily?"Correct! "+score+"/10.":data.new_best?"Correct! New public personal best: "+best+".":"Correct! Keep the streak going.","good");}
+      else{$("next").hidden=false;$("next").textContent="Next player →";showFeedback(daily?"Correct! "+score+"/10.":data.new_best?"Correct! New public personal best: "+best+".":"Correct! Keep the streak going.","good");}
+      advanceAfterAnswer=data.correct===true&&!data.finished&&pendingQuestion;
       if(data.finished)setShareRun(buildShareCard(daily?"daily":"ranked",{nickname:guestName,score,best,day:dailyDay}));
       if(data.correct||data.finished)refreshBoard();
       refreshAchievements();
@@ -847,7 +895,7 @@ function mount() {
         showFeedback(e.code==="rate_limited"?e.message:"Answer not confirmed. Tap the same answer to retry.","bad");
         $("higher").disabled=guess!=="higher";$("lower").disabled=guess!=="lower";if(guess==="timeout"){$("next").hidden=false;$("next").textContent="Retry saving result";}
       }
-    }finally{lockControls(false);}
+    }finally{lockControls(false);if(advanceAfterAnswer)scheduleCorrectReveal();}
   }
   function practice(){
     if(busy)return;
@@ -870,7 +918,7 @@ function mount() {
   function updateScores() {$("score").textContent=score;$("best").textContent=best;}
   function setButtons(active) {$("higher").disabled=!active;$("lower").disabled=!active;}
   function showFeedback(text,kind="") {$("feedback").textContent=text;$("feedback").className="message"+(kind?" "+kind:"");}
-  function finish(message) {stopClock();phase="finished";setButtons(false);$("next").hidden=true;$("again").hidden=false;$("restart").hidden=true;showFeedback(message);}
+  function finish(message) {autoAdvance.stop();stopClock();phase="finished";setButtons(false);$("next").hidden=true;$("again").hidden=false;$("restart").hidden=true;showFeedback(message);}
   async function display(previous=null) {
     if(busy)return;
     if(used.size>=1000){finish("Maximum run reached. Final score: "+score+".");return;}
@@ -913,7 +961,7 @@ function mount() {
     if(correct) {
       score++;if(score>best){best=score;saveBest();}updateScores();
       if(score>=1000){finish("Maximum run reached. Final score: "+score+".");return;}
-      showFeedback("Correct! Keep the streak going.","good");$("next").textContent="Next player →";$("next").hidden=false;
+      showFeedback("Correct! Keep the streak going.","good");$("next").textContent="Next player →";$("next").hidden=false;scheduleCorrectReveal();
     } else {
       phase="finished";showFeedback((guess==="timeout"?"Time’s up! ":"Game over! ")+"Your streak: "+score+".","bad");
       $("again").hidden=false;$("restart").hidden=true;
@@ -933,17 +981,22 @@ function mount() {
       }else{$("next").hidden=false;$("next").textContent="Retry question";showFeedback("Could not load the next question. Tap to retry.","bad");}
     }finally{lockControls(false);}
   }
+  function advanceRound(){
+    autoAdvance.stop();
+    if(busy||phase!=="revealed")return;
+    if(ranked&&pendingQuestion)openNextQuestion();else if(!ranked&&round)display(round.b_slug);
+  }
   $("next").addEventListener("click",()=>{
     if(busy)return;
     if(phase==="guess"&&pendingGuess==="timeout"){ $("next").hidden=true;answer("timeout");return;}
     if(phase==="practice_retry"&&!ranked){$("next").textContent="Next player →";display(practiceRetryPrevious);return;}
-    if(phase==="revealed"){if(ranked&&pendingQuestion)openNextQuestion();else if(!ranked&&round)display(round.b_slug);}
+    advanceRound();
   });
   $("again").addEventListener("click",start);$("restart").addEventListener("click",start);
   $("mode").addEventListener("change",()=>{if(phase==="practice_ready"){mode=$("mode").value;best=readBest();updateScores();return;}start();});
   $("practice-play").addEventListener("click",()=>{if(phase==="practice_ready"&&!busy&&catalogueCount)practice();});
   async function load(){
-    stopClock();phase="loading";$("status").hidden=false;$("game").hidden=true;$("mode").disabled=true;$("retry").hidden=true;$("ready-actions").hidden=true;
+    autoAdvance.stop();stopClock();phase="loading";$("status").hidden=false;$("game").hidden=true;$("mode").disabled=true;$("retry").hidden=true;$("ready-actions").hidden=true;
     $("load-message").textContent="Loading player statistics…";
     try {
       const data=await rankedApi("game_catalog");

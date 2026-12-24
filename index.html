@@ -94,6 +94,9 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 8px 0; }
 .actions .primary { flex: 1; }
 .actions .ghost { min-width: 110px; }
+.auto-next-setting { display:inline-flex; align-items:center; gap:7px; min-height:44px; padding:8px 2px; margin-right:auto; font-size:13px; font-weight:700; cursor:pointer; color:var(--muted); }
+.auto-next-setting input { width:18px; height:18px; margin:0; accent-color:var(--green); cursor:pointer; }
+.auto-next-setting input:focus-visible { outline:2px solid var(--green); outline-offset:3px; }
 .status { border: 2px solid var(--ink); border-left: 8px solid var(--red); padding: 28px 22px; margin: 18px 0; color: var(--muted); font-weight: 700; }
 .status p { margin: 0; }
 .status button { margin-top: 14px; }
@@ -334,7 +337,7 @@ footer a { grid-row: 1; grid-column: 2; color: var(--red); text-underline-offset
 </div>
 <div class="buttons"><button class="primary" id="higher"><span aria-hidden="true">↑</span> Higher</button><button class="secondary" id="lower"><span aria-hidden="true">↓</span> Lower</button></div>
 <p id="feedback" class="message" aria-live="polite"></p><div id="achievement-notice" class="achievement-notice" hidden><p id="achievement-notice-text" role="status"></p><button id="achievement-dismiss" class="ghost" aria-label="Dismiss achievement notification">×</button></div>
-<div class="actions"><button class="primary" id="next" hidden>Next player →</button><button class="primary" id="again" hidden>Play again</button><button class="ghost" id="restart">Restart</button><button class="secondary" id="share-run" hidden>Share score</button></div>
+<div class="actions"><label class="auto-next-setting"><input id="auto-next" type="checkbox" checked> Auto next (2s)</label><button class="primary" id="next" hidden>Next player →</button><button class="primary" id="again" hidden>Play again</button><button class="ghost" id="restart">Restart</button><button class="secondary" id="share-run" hidden>Share score</button></div>
 <details class="photo-credits" id="photo-credits" hidden><summary>Photo credits</summary><p id="left-photo-credit" class="photo-credit" hidden></p><p id="right-photo-credit" class="photo-credit" hidden></p></details>
 </section>
 <div class="competitive-setup"><section class="rank-panel" id="ranked-play" aria-label="Ranked play"><h2>Play for the leaderboard</h2><p>Choose a public nickname. Your highest ranked streak is saved automatically. No account required.</p><div class="rank-controls"><input id="nickname" aria-label="Public nickname" autocomplete="off" maxlength="24" placeholder="Your nickname"><button id="rank-start" class="primary" disabled>Play ranked</button><button id="daily-start" class="secondary" disabled>Daily challenge</button><button id="practice-start" class="ghost" hidden>Practice instead</button></div><div class="recovery-entry"><button type="button" class="ghost" id="recovery-open">Restore existing profile</button></div><p id="rank-note" role="status">Use 2–24 letters, numbers, spaces, underscores or hyphens. Your nickname and score are public; keep personal details out of it.</p></section>
