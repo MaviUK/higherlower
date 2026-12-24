@@ -163,6 +163,64 @@ export function portraitCatalog(data){
   return map;
 }
 
+// Canonicalize tracking-only query parameters. Use only alternate Commons
+// thumbnail hosts for the same file and size, never the potentially huge original.
+export function portraitImageURLs(value){
+  let url;
+  try{url=new URL(value);}catch{return [];}
+  if(url.protocol!=="https:"||url.username||url.password||url.port||
+    !["thumb.wikimedia.org","upload.wikimedia.org"].includes(url.hostname)||
+    !url.pathname.startsWith("/wikipedia/commons/"))return [];
+  for(const key of [...url.searchParams.keys()])if(key.startsWith("utm_"))url.searchParams.delete(key);
+  url.hash="";
+  const urls=[url.href];
+  if(url.pathname.startsWith("/wikipedia/commons/thumb/")){
+    url.hostname=url.hostname==="thumb.wikimedia.org"?"upload.wikimedia.org":"thumb.wikimedia.org";
+    urls.push(url.href);
+  }
+  return urls;
+}
+
+// Share in-flight and loaded portraits across the two cards and recent rounds.
+// A failure isn't cached permanently, and every attempt has a bounded lifetime.
+export function createPortraitLoader({makeImage=()=>new Image(),limit=24,timeoutMs=4500}={}){
+  const cache=new Map();
+  const loadOne=url=>new Promise(resolve=>{
+    const img=makeImage();
+    img.alt="";img.decoding="async";img.referrerPolicy="no-referrer";
+    let timer,settled=false;
+    const finish=ok=>{
+      if(settled)return;
+      settled=true;clearTimeout(timer);
+      img.removeEventListener("load",loaded);img.removeEventListener("error",failed);
+      if(!ok)img.removeAttribute("src");
+      resolve(ok?img:null);
+    };
+    const loaded=()=>finish(img.naturalWidth>0&&img.naturalHeight>0);
+    const failed=()=>finish(false);
+    img.addEventListener("load",loaded,{once:true});
+    img.addEventListener("error",failed,{once:true});
+    timer=setTimeout(failed,timeoutMs);
+    img.src=url;
+  });
+  return value=>{
+    const urls=portraitImageURLs(value);
+    if(!urls.length)return Promise.resolve(null);
+    const key=urls[0];
+    if(cache.has(key)){
+      const hit=cache.get(key);cache.delete(key);cache.set(key,hit);return hit;
+    }
+    const pending=(async()=>{
+      for(const url of urls){const img=await loadOne(url);if(img)return img;}
+      return null;
+    })();
+    cache.set(key,pending);
+    while(cache.size>Math.max(1,limit))cache.delete(cache.keys().next().value);
+    pending.then(img=>{if(!img&&cache.get(key)===pending)cache.delete(key);});
+    return pending;
+  };
+}
+
 export const ROUND_TIME_MS=15000;
 export function remainingRoundTime(deadline,now){
   return Math.max(0,Math.min(ROUND_TIME_MS,deadline-now));
@@ -175,6 +233,7 @@ function mount() {
   // A failed or slow image never blocks a game. Generation checks avoid stale portraits
   // when a new round or completed challenge replaces the cards.
   const portraitVersions={left:0,right:0};
+  const loadPortrait=createPortraitLoader();
   const portraits=fetch("./portraits.json",{signal:AbortSignal.timeout(10000)})
     .then(r=>{if(!r.ok)throw Error("Portrait catalogue unavailable");return r.json();})
     .then(portraitCatalog).catch(()=>new Map());
@@ -185,23 +244,21 @@ function mount() {
     const version=++portraitVersions[side],tile=$(side+"-initials"),credit=$(side+"-photo-credit");
     tile.textContent=fallback;tile.classList.remove("has-photo");credit.hidden=true;credit.replaceChildren();refreshPhotoCredits();
     if(!allowPhoto)return;
-    portraits.then(catalogue=>{
+    portraits.then(async catalogue=>{
       if(version!==portraitVersions[side])return;
       const p=catalogue.get(name);if(!p)return;
-      const img=document.createElement("img");
-      img.alt="";img.decoding="async";img.referrerPolicy="no-referrer";
-      img.addEventListener("load",()=>{
-        if(version!==portraitVersions[side])return;
-        const source=document.createElement("a");source.href=p.source;source.textContent=name+" — "+p.author+" · "+p.title.replace(/^File:/,"");
-        source.target="_blank";source.rel="noopener noreferrer";
-        const licence=document.createElement("a");licence.href=p.license_url;licence.textContent=p.license;licence.target="_blank";licence.rel="noopener noreferrer";
-        tile.replaceChildren(img);tile.classList.add("has-photo");
-        credit.replaceChildren(source,document.createTextNode(" · "),licence);credit.hidden=false;refreshPhotoCredits();
-      },{once:true});
-      // Keep initials if the image is unavailable or deleted.
-      img.addEventListener("error",()=>{if(version===portraitVersions[side]){tile.textContent=fallback;tile.classList.remove("has-photo");credit.hidden=true;credit.replaceChildren();refreshPhotoCredits();}},{once:true});
-      img.src=p.url;
-    });
+      const img=await loadPortrait(p.url);
+      if(!img||version!==portraitVersions[side])return;
+      // The challenger often becomes the known player. Move the cached image
+      // into the new tile; clone only if another visible card still needs it.
+      const display=img.isConnected&&img.parentNode!==tile?img.cloneNode():img;
+      if(display!==img)display.referrerPolicy="no-referrer";
+      const source=document.createElement("a");source.href=p.source;source.textContent=name+" — "+p.author+" · "+p.title.replace(/^File:/,"");
+      source.target="_blank";source.rel="noopener noreferrer";
+      const licence=document.createElement("a");licence.href=p.license_url;licence.textContent=p.license;licence.target="_blank";licence.rel="noopener noreferrer";
+      tile.replaceChildren(display);tile.classList.add("has-photo");
+      credit.replaceChildren(source,document.createTextNode(" · "),licence);credit.hidden=false;refreshPhotoCredits();
+    }).catch(()=>{}); // Keep initials if the image cannot be loaded.
   }
 
   let catalogueCount=0, mode="mixed", score=0, best=0, round=null, used=new Set(), phase="loading";

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {portraitCatalog} from "../game.js";
+import {portraitCatalog,portraitImageURLs,createPortraitLoader} from "../game.js";
 const data=JSON.parse(readFileSync(new URL("../portraits.json",import.meta.url),"utf8"));
 const js=readFileSync(new URL("../game.js",import.meta.url),"utf8");
 const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
@@ -42,4 +42,60 @@ test("photo attribution is available in a collapsed section outside both cards",
   assert.ok(html.indexOf('id="photo-credits"')>html.indexOf('id="restart"'));
   assert.match(js,/\$\("photo-credits"\)\.hidden=\$\("left-photo-credit"\)\.hidden&&\$\("right-photo-credit"\)\.hidden/);
   assert.match(js,/credit\.hidden=false;refreshPhotoCredits\(\)/);
+});
+
+const thumb="https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Example.jpg/330px-Example.jpg";
+const original="https://upload.wikimedia.org/wikipedia/commons/a/ab/Example.jpg";
+test("portrait retry stays on Commons, uses the identical sized thumbnail and removes tracking",()=>{
+  assert.deepEqual(portraitImageURLs(thumb+"?utm_source=commons&utm_content=thumbnail"),[thumb,thumb.replace("thumb.wikimedia.org","upload.wikimedia.org")]);
+  assert.deepEqual(portraitImageURLs(original),[original]);
+  assert.deepEqual(portraitImageURLs("https://upload.wikimedia.org.evil.test/wikipedia/commons/example.jpg"),[]);
+  assert.deepEqual(portraitImageURLs("https://evil.test/wikipedia/commons/example.jpg"),[]);
+  for(const portrait of data.portraits)assert.ok(portraitImageURLs(portrait.url).length>0);
+});
+
+function imageHarness(outcomes){
+  const requests=[];
+  const makeImage=()=>new class extends EventTarget{
+    naturalWidth=0;naturalHeight=0;
+    set src(url){
+      requests.push(url);
+      const outcome=outcomes.shift();
+      if(outcome==="hang")return;
+      queueMicrotask(()=>{
+        if(outcome==="load"){this.naturalWidth=330;this.naturalHeight=400;}
+        this.dispatchEvent(new Event(outcome==="load"?"load":"error"));
+      });
+    }
+    removeAttribute(){}
+  };
+  return {makeImage,requests};
+}
+test("portrait loader shares pending and successful requests between rounds",async()=>{
+  const h=imageHarness(["load"]);
+  const load=createPortraitLoader(h);
+  const first=load(thumb+"?utm_source=commons"),second=load(thumb);
+  assert.equal(first,second);
+  const photo=await first;
+  assert.ok(photo);
+  assert.equal(await load(thumb),photo);
+  assert.deepEqual(h.requests,[thumb]);
+  assert.equal(photo.referrerPolicy,"no-referrer");
+});
+test("failed or stalled thumbnail retries once and a failed image can be retried later",async()=>{
+  const h=imageHarness(["hang","error","error","load"]);
+  const load=createPortraitLoader({...h,timeoutMs:10});
+  assert.equal(await load(thumb),null);
+  assert.ok(await load(thumb));
+  assert.deepEqual(h.requests,[thumb,thumb.replace("thumb.wikimedia.org","upload.wikimedia.org"),thumb,thumb.replace("thumb.wikimedia.org","upload.wikimedia.org")]);
+});
+test("cache evicts the least recently used image and does not retry originals",async()=>{
+  const h=imageHarness(["load","load","load","error","load"]);
+  const load=createPortraitLoader({...h,limit:1});
+  await load(thumb);
+  await load(original);
+  await load(thumb);
+  assert.equal(await load(original),null);
+  assert.ok(await load(original));
+  assert.deepEqual(h.requests,[thumb,original,thumb,original,original]);
 });

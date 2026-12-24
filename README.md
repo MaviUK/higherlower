@@ -114,3 +114,7 @@ All registered-guest competitive API actions now resolve the owner identity and 
 ## Game-first mobile layout
 
 The catalogue loads without starting a question. Select Play practice to start the clock, or open a competitive attempt below the game. New matchups focus the game and scroll it into view on narrow screens. Mobile portrait layouts keep the current score in the sticky header. The existing 15-second limit, correct-answer scoring and competitive server deadlines are unchanged.
+
+## Portrait reliability
+
+The quiz reuses up to 24 recently requested portrait images in memory, including shared in-flight requests. Tracking-only URL parameters are dropped, and failed Commons thumbnail requests can retry on the alternate Commons thumbnail host at the same size; the full-size original is never requested as a retry. Each attempt times out after 4.5 seconds, without delaying the round or changing any scores. Failed requests can be tried again in a later round. Both cards use the same neutral photo frame and retain the whole original photograph rather than assuming a face crop. Photo credits and initials fallback remain available. The 300 images are still provisional and have not undergone individual visual or rights review.
