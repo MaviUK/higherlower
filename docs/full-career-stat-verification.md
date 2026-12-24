@@ -27,7 +27,7 @@ The season sums cover 3,346 selected player-club-season rows; 85,321 selected pl
 
 ## External checks begun
 
-74 players carry external evidence, including retirement records, independent career match records, and an external appearance list. 73 closed-career players were name-matched to the external 300-appearance list: 66 agreed with the season totals, 7 differed; the list itself contains proven errors. In 5 of these disagreements official PL evidence supports the match appearance total; for the other 2 it supports the season total. A name match alone is not sufficient proof; use player ID, career history and an aligned cutoff, particularly for active players. Evidence is kept as observations rather than a silent replacement. No entire player profile is marked verified yet.
+84 players carry external evidence, including retirement records, independent career match records, and an external appearance list. 73 closed-career players were name-matched to the external 300-appearance list: 66 agreed with the season totals, 7 differed; the list itself contains proven errors. In 5 of these disagreements official PL evidence supports the match appearance total; for the other 2 it supports the season total. A name match alone is not sufficient proof; use player ID, career history and an aligned cutoff, particularly for active players. Evidence is kept as observations rather than a silent replacement. All 15 internal appearance-count discrepancies now have an external source supporting the match count. Glenn Whelan and Emmanuel Adebayor also have conflicting external sources that support the season count, so the discrepancies remain flagged; none of the 15 W/D/L totals have been promoted. No entire player profile is marked verified yet.
 
 ## Release gate
 
