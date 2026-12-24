@@ -222,6 +222,14 @@ footer a { grid-row: 1; grid-column: 2; color: var(--red); text-underline-offset
 #game[data-outcome="incorrect"] .challenger { background: #94211d; }
 #game[data-outcome="correct"] .challenger .value, #game[data-outcome="incorrect"] .challenger .value { animation: score-reveal .23s ease-out both; }
 @keyframes score-reveal { from { opacity: .4; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+/* Milestones celebrate the revealed answer; never cover cards or controls. */
+.milestone-chip { display:inline-flex; align-items:center; gap:6px; padding:3px 8px; margin-right:3px; background:var(--green); color:var(--white); font-size:12px; font-weight:900; line-height:1.45; letter-spacing:.02em; vertical-align:baseline; animation:milestone-pop .45s ease-out both; }
+.milestone-symbol { font-size:16px; line-height:1; }
+#game[data-milestone] .arena { box-shadow:0 0 0 2px var(--green); }
+#score[data-milestone] { color:var(--green); transform-origin:left center; animation:milestone-score .65s ease-out both; }
+#game[data-milestone="25"] .milestone-chip,#game[data-milestone="50"] .milestone-chip,#game[data-milestone="100"] .milestone-chip { background:#684b13; }
+@keyframes milestone-pop { from { opacity:.5; transform:translateY(3px); } to { opacity:1; transform:translateY(0); } }
+@keyframes milestone-score { 0%,100% { transform:scale(1); } 35% { transform:scale(1.12); } }
 @media (max-width: 950px) {
   .header-tools nav { gap: 10px; }
   .workspace { grid-template-columns: minmax(0,1fr); gap: 10px; }
@@ -250,6 +258,7 @@ footer a { grid-row: 1; grid-column: 2; color: var(--red); text-underline-offset
 }
 @media (prefers-reduced-motion: reduce) {
   #game[data-outcome="correct"] .challenger .value, #game[data-outcome="incorrect"] .challenger .value { animation: none; }
+  .milestone-chip,#score[data-milestone] { animation:none; }
 }
 .board-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:16px}.board-tabs button{min-height:40px;padding:8px;font-size:13px}.board-tabs button+button{border-left:0}.board-tabs button[aria-pressed="true"]{background:var(--ink);color:var(--white)}.daily-progress{margin:10px 0 0;padding:8px 10px;background:var(--ink);color:var(--white);font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase}.rank-controls #daily-start{flex:1 1 auto}
 .board-tabs button{padding:8px 3px;font-size:12px}@media(max-width:350px){.board-tabs button{font-size:11px}}

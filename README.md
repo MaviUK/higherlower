@@ -122,3 +122,7 @@ The quiz reuses up to 24 recently requested portrait images in memory, including
 ## Automatic next question
 
 After a confirmed correct answer, practice, ranked, daily and friend modes show the revealed value for two seconds, then open the next question through the existing round endpoint. Players may press Next player immediately or disable Auto next (2s); the preference is saved on that browser. Restarting, switching modes, leaving the page or hiding the tab cancels any pending automatic progression. If the game is offscreen or a dialog is open when the pause ends, use Next player manually. A failed request still requires a manual retry. Already-started competitive questions continue to use their existing server-owned deadline, even when the page is backgrounded. Scoring, the 15-second answer window, and end-of-run rules are unchanged.
+
+## Streak celebrations
+
+Correct answers reaching 5 (On Fire), 10 (Clinical), 25 (World Class), 50 (Legend) or 100 (Centurion) in a single run highlight the streak number and add a compact celebration to the existing result message. Every mode celebrates its attainable thresholds, including the final 10/10 daily or friend result. The celebration is repeatable in a new run, distinct from permanent server-owned achievement unlocks. No extra points, timer delays, sounds or overlays are added. Reduced-motion preferences disable the celebration animation, but retain its visible text. Failed answers, resumed scores and duplicate responses do not trigger milestones.

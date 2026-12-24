@@ -83,6 +83,13 @@ export const ACHIEVEMENTS=[
   ["perfect_day","🏆","Perfect Day","Complete the daily challenge with 10/10",null],
   ["regular","📅","Regular","Answer on 7 consecutive UK calendar days",null]
 ];
+// Streak celebrations are repeatable feedback within a run, not permanent
+// achievements or bonus points. A resumed score or duplicate reply does not fire.
+export function streakMilestone(previous,next,correct){
+  if(correct!==true||!Number.isSafeInteger(previous)||previous<0||next!==previous+1||next<5)return null;
+  const award=ACHIEVEMENTS.find(a=>a[4]===next);
+  return award?{streak:next,title:award[2],symbol:award[1]}:null;
+}
 export function achievementState(data,previousCodes=null){
   const known=new Set(ACHIEVEMENTS.map(a=>a[0]));
   const earned=new Map((Array.isArray(data?.earned)?data.earned:[]).filter(x=>x&&known.has(x.code)&&typeof x.unlocked_at==="string").map(x=>[x.code,x.unlocked_at]));
@@ -625,10 +632,11 @@ function mount() {
       const data=await rankedApi("friend_answer",{token:guestToken,run_id:runId,round_id:rankedQuestion.id,guess});
       $("right-value").textContent=formatValue(data.revealed_value,rankedQuestion.metric);
       $("game").dataset.outcome=data.correct?"correct":"incorrect";
+      const milestone=streakMilestone(score,data.score,data.correct);
       score=data.score;updateScores();pendingGuess=null;pendingQuestion=data.next_ready===true;phase=data.finished?"finished":"revealed";dailyProgress();
       $("next").hidden=data.finished;$("restart").hidden=true;$("again").hidden=true;
       $("next").textContent="Next player →";
-      showFeedback(data.timed_out?"Time’s up! Challenge score: "+score+"/10.":data.finished?"Your challenge score: "+score+"/10. Check the result below.":"Correct! "+score+"/10.",data.correct?"good":"bad");
+      showFeedback(data.timed_out?"Time’s up! Challenge score: "+score+"/10.":data.finished?"Your challenge score: "+score+"/10. Check the result below.":"Correct! "+score+"/10.",data.correct?"good":"bad",milestone);
       advanceAfterAnswer=data.correct===true&&!data.finished&&pendingQuestion;
       if(data.finished)refreshFriendStatus();
     }catch(error){
@@ -880,10 +888,11 @@ function mount() {
       const data=await rankedApi(daily?"daily_answer":"answer",{token:guestToken,run_id:runId,round_id:rankedQuestion.id,guess});
       $("right-value").textContent=formatValue(data.revealed_value,rankedQuestion.metric);
       $("game").dataset.outcome=data.correct?"correct":"incorrect";
+      const milestone=streakMilestone(score,data.score,data.correct);
       score=data.score;best=data.best;updateScores();pendingGuess=null;pendingQuestion=data.next_ready===true;
       phase=data.finished?"finished":"revealed";dailyProgress();
-      if(data.finished){$("again").hidden=daily;$("restart").hidden=true;$("next").hidden=true;showFeedback(data.timed_out?"Time’s up! "+(daily?"Daily score: "+score+"/10.":"Your streak: "+score+"."):daily?"Daily challenge complete: "+score+"/10. Return tomorrow.":data.correct?"All questions completed! Final streak: "+score+".":"Game over! Your streak: "+score+". Best: "+best+".",data.correct?"good":"bad");}
-      else{$("next").hidden=false;$("next").textContent="Next player →";showFeedback(daily?"Correct! "+score+"/10.":data.new_best?"Correct! New public personal best: "+best+".":"Correct! Keep the streak going.","good");}
+      if(data.finished){$("again").hidden=daily;$("restart").hidden=true;$("next").hidden=true;showFeedback(data.timed_out?"Time’s up! "+(daily?"Daily score: "+score+"/10.":"Your streak: "+score+"."):daily?"Daily challenge complete: "+score+"/10. Return tomorrow.":data.correct?"All questions completed! Final streak: "+score+".":"Game over! Your streak: "+score+". Best: "+best+".",data.correct?"good":"bad",milestone);}
+      else{$("next").hidden=false;$("next").textContent="Next player →";showFeedback(daily?"Correct! "+score+"/10.":data.new_best?"Correct! New public personal best: "+best+".":"Correct! Keep the streak going.","good",milestone);}
       advanceAfterAnswer=data.correct===true&&!data.finished&&pendingQuestion;
       if(data.finished)setShareRun(buildShareCard(daily?"daily":"ranked",{nickname:guestName,score,best,day:dailyDay}));
       if(data.correct||data.finished)refreshBoard();
@@ -917,7 +926,18 @@ function mount() {
   const saveBest=()=>{try{localStorage.setItem("higherlower-pilot-best-v1-"+mode,String(best));}catch{/* storage may be disabled */}};
   function updateScores() {$("score").textContent=score;$("best").textContent=best;}
   function setButtons(active) {$("higher").disabled=!active;$("lower").disabled=!active;}
-  function showFeedback(text,kind="") {$("feedback").textContent=text;$("feedback").className="message"+(kind?" "+kind:"");}
+  function showFeedback(text,kind="",milestone=null) {
+    const feedback=$("feedback"),game=$("game"),streak=$("score");
+    delete game.dataset.milestone;delete streak.dataset.milestone;
+    feedback.className="message"+(kind?" "+kind:"");
+    if(!milestone||kind!=="good"){feedback.textContent=text;return;}
+    const chip=document.createElement("span"),symbol=document.createElement("span");
+    chip.className="milestone-chip";symbol.className="milestone-symbol";
+    symbol.setAttribute("aria-hidden","true");symbol.textContent=milestone.symbol;
+    chip.append(symbol,document.createTextNode(milestone.streak+" in a row · "+milestone.title));
+    feedback.replaceChildren(chip,document.createTextNode(" "+text));
+    game.dataset.milestone=streak.dataset.milestone=String(milestone.streak);
+  }
   function finish(message) {autoAdvance.stop();stopClock();phase="finished";setButtons(false);$("next").hidden=true;$("again").hidden=false;$("restart").hidden=true;showFeedback(message);}
   async function display(previous=null) {
     if(busy)return;
@@ -959,9 +979,10 @@ function mount() {
     const correct=guess!=="timeout"&&(guess==="higher"?round.b_value>round.a_value:round.b_value<round.a_value);
     $("game").dataset.outcome=correct?"correct":"incorrect";
     if(correct) {
+      const milestone=streakMilestone(score,score+1,true);
       score++;if(score>best){best=score;saveBest();}updateScores();
       if(score>=1000){finish("Maximum run reached. Final score: "+score+".");return;}
-      showFeedback("Correct! Keep the streak going.","good");$("next").textContent="Next player →";$("next").hidden=false;scheduleCorrectReveal();
+      showFeedback("Correct! Keep the streak going.","good",milestone);$("next").textContent="Next player →";$("next").hidden=false;scheduleCorrectReveal();
     } else {
       phase="finished";showFeedback((guess==="timeout"?"Time’s up! ":"Game over! ")+"Your streak: "+score+".","bad");
       $("again").hidden=false;$("restart").hidden=true;
