@@ -12,6 +12,48 @@ const DERIVED_METRICS = [
   ["assists_per_appearance","Assists per appearance"],["minutes_per_appearance","Minutes per appearance"]
 ];
 export const METRICS = [...BASE_METRICS,...DERIVED_METRICS];
+export const CATEGORY_MIN_ANSWERS=5;
+const COMPETITIVE_MODES=["ranked","daily","friend"];
+const STATS_MODES=["practice",...COMPETITIVE_MODES];
+// Only accept known, internally consistent counts. No answer values or names
+// are stored in practice statistics.
+export function personalStatsRows(value,allowedModes=STATS_MODES){
+  const rows=[],seen=new Set();
+  if(!Array.isArray(value))return rows;
+  for(const row of value){
+    if(!row||!allowedModes.includes(row.mode)||!METRICS.some(([key])=>key===row.metric))continue;
+    const {mode,metric,attempted,correct,timeouts}=row,key=mode+"|"+metric;
+    if(seen.has(key)||![attempted,correct,timeouts].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1_000_000_000)||attempted===0||correct+timeouts>attempted)continue;
+    seen.add(key);rows.push({mode,metric,attempted,correct,timeouts});
+  }
+  return rows;
+}
+export function recordPracticeAnswer(rows,metric,correct,timedOut){
+  const valid=personalStatsRows(rows,["practice"]);
+  if(!METRICS.some(([key])=>key===metric)||typeof correct!=="boolean"||typeof timedOut!=="boolean"||(correct&&timedOut))return valid;
+  const row=valid.find(r=>r.metric===metric);
+  if(row){
+    if(row.attempted<1_000_000_000){row.attempted++;row.correct+=Number(correct);row.timeouts+=Number(timedOut);}
+  }else valid.push({mode:"practice",metric,attempted:1,correct:Number(correct),timeouts:Number(timedOut)});
+  return valid;
+}
+export function summarizePersonalStats(rows,scope){
+  const allowed=scope==="competitive"?COMPETITIVE_MODES:STATS_MODES.includes(scope)?[scope]:[];
+  const grouped=new Map();
+  for(const row of personalStatsRows(rows,allowed)){
+    const current=grouped.get(row.metric)||{metric:row.metric,attempted:0,correct:0,timeouts:0};
+    current.attempted+=row.attempted;current.correct+=row.correct;current.timeouts+=row.timeouts;grouped.set(row.metric,current);
+  }
+  const accuracy=(correct,attempted)=>attempted?Math.round(correct/attempted*1000)/10:null;
+  const categories=[...grouped.values()].map(row=>({...row,accuracy:accuracy(row.correct,row.attempted)})).sort((a,b)=>b.attempted-a.attempted||a.metric.localeCompare(b.metric));
+  const totals=categories.reduce((sum,row)=>({attempted:sum.attempted+row.attempted,correct:sum.correct+row.correct,timeouts:sum.timeouts+row.timeouts}),{attempted:0,correct:0,timeouts:0});
+  const eligible=categories.filter(row=>row.attempted>=CATEGORY_MIN_ANSWERS);
+  const max=Math.max(...eligible.map(row=>row.accuracy)),min=Math.min(...eligible.map(row=>row.accuracy));
+  // No artificial winner or loser when the qualifying categories tie.
+  const distinct=eligible.length>=2&&max!==min;
+  return {...totals,wrong:totals.attempted-totals.correct-totals.timeouts,accuracy:accuracy(totals.correct,totals.attempted),categories,
+    strongest:distinct?eligible.filter(row=>row.accuracy===max):[],weakest:distinct?eligible.filter(row=>row.accuracy===min):[],eligible:eligible.length};
+}
 const BIO = new Set(["international_caps","international_goals","height_cm","weight_kg"]);
 export const hasValue = (player, metric) => typeof player[metric] === "number" && Number.isFinite(player[metric]);
 // Compare the same rounded values the player actually sees. Missing counts stay unknown.
@@ -442,7 +484,7 @@ function mount() {
       recoveryPending=null;guestToken=newToken;confirmGuest(result.nickname);
       $("recovery-input").value="";$("recovery-status").textContent="Profile restored. Your records are ready.";
       $("rank-note").textContent="Restored "+guestName+". Play ranked or resume today's daily challenge.";
-      refreshAchievements();refreshBoard();
+      refreshAchievements();refreshBoard();refreshStatsIfCompetitive();
     }catch(error){
       $("recovery-status").textContent=error.code==="recovery_invalid"?"Code is invalid, cancelled or already used.":error.code==="recovery_device_conflict"?"This device credential is already assigned. Use a fresh browser.":"Restore not confirmed. Keep the code and retry on this device.";
     }finally{recoveryControls(false);}
@@ -617,7 +659,7 @@ function mount() {
         $("left-label").textContent="Correct answers";$("right-label").textContent="Maximum";
         $("game").removeAttribute("data-outcome");showFeedback("Your score: "+score+"/10. Check the challenge result below.");dailyProgress();revealGame();
       }else showRankedQuestion(data.question,data.time_left_ms);
-      refreshFriendStatus();refreshAchievements();
+      refreshFriendStatus();refreshAchievements();refreshStatsIfCompetitive();
     }catch(error){
       if(error.code==="name_taken"&&!confirmedProfile){guestName="";try{localStorage.removeItem(nameKey);}catch{}$("nickname").readOnly=false;}
       $("friend-status").textContent=error.message||"Could not open challenge.";
@@ -638,6 +680,7 @@ function mount() {
       $("next").textContent="Next player →";
       showFeedback(data.timed_out?"Time’s up! Challenge score: "+score+"/10.":data.finished?"Your challenge score: "+score+"/10. Check the result below.":"Correct! "+score+"/10.",data.correct?"good":"bad",milestone);
       advanceAfterAnswer=data.correct===true&&!data.finished&&pendingQuestion;
+      refreshStatsIfCompetitive();
       if(data.finished)refreshFriendStatus();
     }catch(error){
       if(["run_expired","round_answered","invalid_answer","challenge_expired","challenge_finished"].includes(error.code)){
@@ -866,7 +909,7 @@ function mount() {
       setShareRun(null);ranked=true;daily=wantDaily;friend=false;$("best-label").textContent="Best";dailyDay=data.day||"";mode="mixed";$("mode").value="mixed";runId=data.run_id;score=data.score;best=data.best;
        $("practice-start").hidden=false;$("rank-start").textContent=daily?"Play ranked":"New ranked game";
       $("rank-note").textContent=daily?"Daily challenge as "+guestName+". One attempt; progress resumes if you return.":"Ranked as "+guestName+". Best streak saves to your profile.";
-      $("status").hidden=true;$("ready-actions").hidden=true;$("game").hidden=false;updateScores();selectBoard(daily?"daily":"all");refreshAchievements();
+      $("status").hidden=true;$("ready-actions").hidden=true;$("game").hidden=false;updateScores();selectBoard(daily?"daily":"all");refreshAchievements();refreshStatsIfCompetitive();
       if(data.finished){stopClock();phase="finished";setButtons(false);$("next").hidden=true;$("again").hidden=true;$("restart").hidden=true;$("category").textContent="Daily challenge complete";$("category").previousElementSibling.textContent="Today's result";$("left-name").textContent=guestName;$("right-name").textContent="Your score";renderPortrait("left",guestName,false);renderPortrait("right","Target",false,"10");$("left-value").textContent=score;$("right-value").textContent="/10";$("left-label").textContent="Correct answers";$("right-label").textContent="Maximum";delete $("game").dataset.outcome;showFeedback("You have already played today. Return after midnight UK time.","good");dailyProgress();setShareRun(buildShareCard("daily",{nickname:guestName,score,day:dailyDay}));revealGame();}
       else showRankedQuestion(data.question,data.time_left_ms);
     }catch(e){
@@ -897,6 +940,7 @@ function mount() {
       if(data.finished)setShareRun(buildShareCard(daily?"daily":"ranked",{nickname:guestName,score,best,day:dailyDay}));
       if(data.correct||data.finished)refreshBoard();
       refreshAchievements();
+      refreshStatsIfCompetitive();
     }catch(e){
       if(["run_expired","round_answered","invalid_profile","invalid_answer","daily_expired","daily_finished"].includes(e.code)){
         phase="finished";$("again").hidden=daily;$("restart").hidden=true;dailyProgress();showFeedback(e.message,"bad");
@@ -977,6 +1021,7 @@ function mount() {
     stopClock(false);phase="revealed";setButtons(false);
     $("right-value").textContent=formatValue(round.b_value,round.metric);
     const correct=guess!=="timeout"&&(guess==="higher"?round.b_value>round.a_value:round.b_value<round.a_value);
+    recordLocalPracticeStat(round.metric,correct,guess==="timeout");
     $("game").dataset.outcome=correct?"correct":"incorrect";
     if(correct) {
       const milestone=streakMilestone(score,score+1,true);
@@ -1034,5 +1079,66 @@ function mount() {
     }
   }
   $("retry").addEventListener("click",load);load();
+
+  // Practice is deliberately local; competitive totals are returned only by
+  // the existing authenticated guest recovery/ownership path.
+  const practiceStatsKey="higherlower-practice-stats-v1";
+  let practiceStats=[],statsVersion=0;
+  function readPracticeStats(){
+    try{const raw=localStorage.getItem(practiceStatsKey);practiceStats=raw?personalStatsRows(JSON.parse(raw),["practice"]):[];}catch{}
+  }
+  const statsScope=$("stats-scope");
+  const statsNumber=new Intl.NumberFormat("en-GB");
+  const pct=value=>value===null?"—":statsNumber.format(value)+"%";
+  function renderPersonalStats(rows,scope){
+    const stats=summarizePersonalStats(rows,scope),hasAnswers=stats.attempted>0;
+    $("stats-accuracy").textContent=pct(stats.accuracy);
+    $("stats-attempted").textContent=statsNumber.format(stats.attempted);
+    $("stats-correct").textContent=statsNumber.format(stats.correct);
+    $("stats-timeouts").textContent=statsNumber.format(stats.timeouts);
+    $("stats-summary").hidden=!hasAnswers;$("stats-insights").hidden=!hasAnswers;$("stats-table").hidden=!hasAnswers;
+    const describe=items=>items.length?items.map(row=>label(row.metric)).join(" / ")+" · "+pct(items[0].accuracy):stats.eligible>=2?"Equal accuracy":"Not enough evidence";
+    $("stats-strongest").textContent=describe(stats.strongest);
+    $("stats-weakest").textContent=describe(stats.weakest);
+    $("stats-sample-note").textContent=stats.eligible<2?"Answer at least five questions in each of two categories to compare strengths.":stats.strongest.length?"Based on categories with at least five recorded answers.":"Qualifying categories currently have equal accuracy.";
+    const tbody=$("stats-rows");tbody.replaceChildren();
+    for(const row of stats.categories){
+      const tr=document.createElement("tr"),name=profileText("th",label(row.metric));name.scope="row";
+      const count=profileText("td",statsNumber.format(row.correct)+"/"+statsNumber.format(row.attempted));
+      const value=document.createElement("td"),track=document.createElement("div"),fill=document.createElement("span");
+      track.className="stats-track";track.setAttribute("aria-hidden","true");fill.style.width=row.accuracy+"%";track.append(fill);
+      value.append(profileText("strong",pct(row.accuracy)),track);tr.append(name,count,value);tbody.append(tr);
+    }
+    $("stats-status").textContent=hasAnswers?"Accuracy includes incorrect guesses and timed-out questions.":"No answers recorded in this mode yet.";
+  }
+  function recordLocalPracticeStat(metric,correct,timedOut){
+    readPracticeStats();
+    practiceStats=recordPracticeAnswer(practiceStats,metric,correct,timedOut);
+    try{localStorage.setItem(practiceStatsKey,JSON.stringify(practiceStats));}catch{}
+    if(statsScope.value==="practice")renderPersonalStats(practiceStats,"practice");
+  }
+  async function refreshPersonalStats(){
+    const version=++statsVersion,scope=statsScope.value,identity=guestToken;
+    $("stats-refresh").disabled=false;
+    if(scope==="practice"){readPracticeStats();renderPersonalStats(practiceStats,scope);return;}
+    // Never show the previous scope's figures as if they belong to the new one.
+    renderPersonalStats([],scope);
+    if(!identity){$("stats-status").textContent="Play a competitive game with a nickname to start tracking private profile statistics.";return;}
+    $("stats-refresh").disabled=true;$("stats-status").textContent="Loading your private statistics…";
+    try{
+      const data=await rankedApi("personal_stats",{token:identity});
+      if(version!==statsVersion||identity!==guestToken||scope!==statsScope.value)return;
+      if(!Array.isArray(data?.rows))throw Error("Invalid statistics response");
+      renderPersonalStats(personalStatsRows(data.rows,COMPETITIVE_MODES),scope);
+    }catch(error){
+      if(version===statsVersion&&identity===guestToken)$("stats-status").textContent=error.code==="invalid_profile"?"Play a competitive game with your nickname to access profile statistics.":"Could not load statistics. Tap Refresh to try again.";
+    }finally{if(version===statsVersion)$("stats-refresh").disabled=false;}
+  }
+  function refreshStatsIfCompetitive(){if(statsScope.value!=="practice")refreshPersonalStats();}
+  statsScope.value=guestToken?"competitive":"practice";
+  statsScope.addEventListener("change",refreshPersonalStats);
+  $("stats-refresh").addEventListener("click",refreshPersonalStats);
+  window.addEventListener("storage",event=>{if((event.key===practiceStatsKey||event.key===null)&&statsScope.value==="practice")refreshPersonalStats();});
+  refreshPersonalStats();
 }
 if(typeof document!=="undefined") mount();

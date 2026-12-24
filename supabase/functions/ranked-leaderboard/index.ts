@@ -46,8 +46,9 @@ Deno.serve(async req=>{
    if(!isSecret(b.token))return send({error:"invalid_profile"},400);
    // Resolve all devices to the same owner before calling any competitive RPC.
    // Never return the owner hash to the browser.
-   if(!["start","daily_start","friend_create","friend_join","answer","daily_answer","friend_answer","next_question","achievements","profile_visibility","recovery_issue","recovery_revoke"].includes(b.action))return send({error:"invalid_action"},400);
-   const auth=await rpc("hl_guest_authorize",{p_presented_hash:await hash(b.token),p_action:b.action});
+   if(!["start","daily_start","friend_create","friend_join","answer","daily_answer","friend_answer","next_question","achievements","personal_stats","profile_visibility","recovery_issue","recovery_revoke"].includes(b.action))return send({error:"invalid_action"},400);
+   // Personal statistics use the existing read-only profile request budget.
+   const auth=await rpc("hl_guest_authorize",{p_presented_hash:await hash(b.token),p_action:b.action==="personal_stats"?"achievements":b.action});
    if(auth?.error==="rate_limited"){
     const seconds=Math.max(1,Math.min(60,Number(auth.retry_after)||60));
     return send({error:"rate_limited",retry_after:seconds},429,{"Retry-After":String(seconds)});
@@ -55,6 +56,7 @@ Deno.serve(async req=>{
    if(auth?.error||!isSecret(auth?.owner_hash))return send({error:"invalid_profile"},409);
    const p_token_hash=auth.owner_hash;
    if(b.action==="achievements"){fn="hl_achievement_status";params={p_token_hash};}
+   else if(b.action==="personal_stats"){fn="hl_personal_stats";params={p_token_hash};}
    else if(b.action==="recovery_issue"){
     if(!isSecret(b.code)||b.code===b.token)return send({error:"invalid_request"},400);
     fn="hl_issue_recovery";params={p_token_hash,p_code_hash:await hash(b.code)};
