@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f5f2ea">
+<meta name="theme-color" content="#0b1220">
 <title>HigherLower | Football Edition</title>
 <meta name="description" content="How well do you know Premier League football? Guess higher or lower and build your streak.">
 <style>
@@ -348,14 +348,196 @@ footer a { grid-row: 1; grid-column: 2; color: var(--red); text-underline-offset
   .round-timer { margin-bottom:6px; }
   .buttons button { min-height:48px; padding:8px; }
 }
+
+/* Matchday arcade: the same game engine, a purpose-built game shell. */
+:root {
+  color-scheme: dark;
+  --paper:#0b1220; --white:#172436; --ink:#f2f6ff; --muted:#aebed0;
+  --line:#30445b; --red:#aefb62; --green:#aefb62;
+  --panel:#111e2e; --panel2:#1b2c41; --danger:#ff6c86; --blue:#8dc8ff;
+  --display:"Arial Black","Arial Narrow",Arial,sans-serif;
+}
+body { background:radial-gradient(ellipse at 50% -8%,#1d3e43 0,transparent 42%),#0b1220; }
+main { width:min(100%,1260px); padding-top:18px; }
+header { position:sticky; top:0; z-index:8; background:#0b1220; border:1px solid var(--line); border-radius:13px; padding:11px 16px; box-shadow:0 8px 22px #050b1580; }
+header .eyebrow { color:var(--muted); font-size:10px; letter-spacing:.13em; margin:0 0 4px; }
+.brand { font-size:clamp(21px,3vw,32px); letter-spacing:-.07em; font-style:italic; }
+.brand span { color:var(--green); }
+.header-tools nav { gap:6px; }
+.header-tools nav a { border:0; padding:9px 10px; border-radius:7px; color:var(--muted); letter-spacing:.045em; }
+.header-tools nav a:hover { background:var(--panel2); color:var(--green); }
+.scores { border:0; gap:6px; }
+.score { padding:5px 12px; border:1px solid var(--line); border-radius:8px; background:var(--panel); text-align:center; }
+.score small { font-size:10px; letter-spacing:.07em; }
+.score strong { color:var(--ink); font-size:clamp(24px,3vw,33px); }
+.score:first-child { border-color:#578b32; background:#213927; }
+.score:first-child strong { color:var(--green); }
+.intro { position:relative; overflow:hidden; margin:22px 0; border:1px solid #355944; border-radius:18px; padding:clamp(26px,4.6vw,58px); min-height:205px; align-content:center; grid-template-columns:minmax(0,1fr); gap:10px; isolation:isolate; background:radial-gradient(ellipse at 85% 0%,#46754b 0,transparent 55%),linear-gradient(120deg,#132a2c,#183e31 70%,#102223); }
+.intro::before { content:""; position:absolute; z-index:-1; width:270px; height:190px; border:2px solid #b7f7ae36; border-radius:5px; right:6%; top:50%; transform:translateY(-50%) rotate(-13deg) scale(1.4); background:repeating-linear-gradient(90deg,transparent 0 34px,#c2f9b309 34px 68px); }
+.intro::after { content:""; position:absolute; z-index:-1; width:110px; height:110px; border:2px solid #b7f7ae36; border-radius:50%; right:calc(6% + 80px); top:50%; transform:translateY(-50%) rotate(-13deg) scale(1.4); }
+.intro .eyebrow { color:#b7f7ae; }
+.intro h1 { font-size:clamp(45px,7vw,91px); font-style:italic; font-weight:900; letter-spacing:-.075em; line-height:.9; max-width:100%; }
+.intro h1 span:last-child { color:var(--green); }
+.intro p { margin:4px 0 0; padding:0; border:0; color:#e1efe6; max-width:53ch; font-size:clamp(14px,1.7vw,17px); }
+main:has(#game:not([hidden])) .intro { display:none; }
+.workspace { border:0; gap:22px; grid-template-columns:minmax(0,1.95fr) minmax(275px,1fr); }
+main:has(#game:not([hidden])) .workspace { margin-top:18px; }
+#game,#ranked-play,#play-area,#leaderboard,#achievements,#personal-stats { scroll-margin-top:93px; }
+.play-column { min-width:0; }
+.catalogue-label { margin:0 0 9px; color:var(--muted); font-size:11px; font-weight:700; }
+.mode { border:1px solid var(--line); border-radius:10px; background:var(--panel); padding:8px 12px; }
+.mode label { color:var(--ink); letter-spacing:.055em; }
+select, .rank-controls input, .friend-controls input, .share-inner textarea, #recovery-dialog input, #recovery-dialog textarea { border:1px solid var(--line); border-radius:7px; background:var(--paper); color:var(--ink); }
+.rank-controls input[readonly] { background:var(--panel2); }
+button { border-radius:9px; transition:background-color .15s, border-color .15s, transform .12s; }
+button:not(:disabled):active { transform:translateY(2px); }
+button:focus-visible, select:focus-visible, a:focus-visible { outline-color:var(--green); }
+.primary { background:var(--green); color:#14230d; border-color:var(--green); box-shadow:0 3px 0 #496c3d; }
+.secondary { background:#243d59; color:var(--ink); border-color:#577b9f; box-shadow:0 3px 0 #0b1728; }
+.ghost { border-color:var(--line); color:var(--ink); background:var(--panel); }
+@media(hover:hover) { .primary:not(:disabled):hover { background:#c9ff9b; border-color:#c9ff9b; } .secondary:not(:disabled):hover { background:#345473; } .ghost:not(:disabled):hover { background:var(--panel2); color:var(--green); } }
+.status { border:1px solid #3c6570; border-radius:15px; padding:23px; margin:12px 0; background:linear-gradient(135deg,#1a3043,#122333 65%); color:var(--muted); }
+.status h2 { color:var(--ink); font-size:clamp(24px,4vw,36px); margin:0 0 6px; line-height:1.1; font-weight:900; letter-spacing:-.04em; }
+.ready-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.ready-actions button { grid-column:1/-1; font-size:20px; font-weight:900; text-transform:uppercase; min-height:60px; letter-spacing:.02em; }
+.ready-actions a { text-align:center; color:var(--ink); text-decoration:none; border:1px solid #3b536b; border-radius:8px; background:#1c3045; padding:11px 8px; }
+.ready-actions a:hover { color:var(--green); border-color:var(--green); }
+#game { margin-top:12px; padding:14px; border:1px solid var(--line); border-radius:16px; background:linear-gradient(160deg,#142639,#0e1b2b 72%); box-shadow:0 12px 36px #02071165; }
+.question { align-items:center; justify-content:center; flex-direction:column; text-align:center; gap:4px; padding:4px 0 12px; }
+.question .eyebrow { color:var(--muted); max-width:none; letter-spacing:.09em; }
+.question strong { text-align:center; color:var(--green); font-size:clamp(24px,3.7vw,39px); line-height:1.05; text-transform:uppercase; }
+.round-timer { margin:0 0 12px; }
+.timer-heading { color:var(--muted); letter-spacing:.1em; }
+.timer-heading strong { color:var(--ink); font-size:23px; font-weight:900; }
+.timer-track { background:#2b425a; height:9px; border-radius:99px; }
+#timer-bar { background:linear-gradient(90deg,#56d392,#bafa65); border-radius:99px; box-shadow:0 0 12px #aefb6255; }
+.round-timer[data-urgent="true"] .timer-heading strong { color:var(--danger); }
+.round-timer[data-urgent="true"] #timer-bar { background:var(--danger); box-shadow:0 0 12px #ff6c8650; }
+.arena { border:0; gap:10px; align-items:stretch; }
+.player,.player.challenger { --card-ink:#f2f6ff; --card-muted:#b6c8da; --card-accent:#aefb62; display:grid; grid-template-rows:auto auto 1fr auto auto; justify-items:center; align-content:start; align-items:start; gap:0; min-height:0; padding:12px 10px 16px; text-align:center; border:1px solid #395c72; border-radius:12px; background:radial-gradient(ellipse at 50% 18%,#315c70,transparent 70%),#152b40; overflow:hidden; }
+.player.challenger { --card-accent:#edf3ff; border-color:#695c8e; background:radial-gradient(ellipse at 50% 18%,#55416f,transparent 70%),#262641; }
+.player .eyebrow { width:100%; display:block; padding:4px 4px 9px; border:0; font-size:10px; letter-spacing:.12em; }
+.player .eyebrow::before { content:none; }
+.portrait-block { width:100%; min-width:0; display:grid; place-items:center; }
+.portrait-block .initials { width:min(100%,clamp(115px,17vw,190px)); height:auto; aspect-ratio:4/5; margin:0 0 7px; color:var(--ink); border:1px solid #8199b1; border-radius:9px; background:#253c52; font-size:clamp(27px,4.5vw,52px); }
+.challenger .initials { background:#3b3458; border-color:#9f8eb7; }
+.portrait-block .initials.has-photo { background:#dce3e9; border-color:#b9c7d3; }
+.initials img { object-fit:contain; }
+.player h2 { align-self:center; width:100%; font-size:clamp(21px,3vw,34px); line-height:1.04; font-weight:900; letter-spacing:-.045em; margin:3px 0 12px; }
+.player .value { width:100%; color:var(--card-accent); font-size:clamp(35px,6vw,68px); font-weight:900; letter-spacing:-.07em; text-shadow:0 2px 10px #0005; }
+.player .desc { font-size:10px; letter-spacing:.075em; padding-top:7px; }
+.vs { top:45%; width:44px; height:44px; border-radius:50%; border:2px solid #7b98ad; background:#0b1726; color:#fff; font-size:14px; font-style:italic; letter-spacing:.02em; box-shadow:0 4px 12px #0008; }
+.buttons { margin-top:12px; gap:10px; }
+.buttons button { min-height:64px; font-size:clamp(20px,3vw,28px); font-weight:900; letter-spacing:.015em; }
+#higher { background:#aefb62; color:#14230d; border-color:#aefb62; box-shadow:0 4px 0 #51743e; }
+#lower { background:#8dc8ff; color:#132741; border-color:#8dc8ff; box-shadow:0 4px 0 #3b658f; }
+@media(hover:hover) { #higher:not(:disabled):hover { background:#ceffab; } #lower:not(:disabled):hover { background:#bddfff; } }
+#game[data-outcome="correct"] .challenger { background:radial-gradient(ellipse at 50% 15%,#286745,transparent 80%),#183c32; border:2px solid var(--green); --card-accent:var(--green); padding:11px 9px 15px; }
+#game[data-outcome="incorrect"] .challenger { background:radial-gradient(ellipse at 50% 15%,#784052,transparent 80%),#462638; border:2px solid var(--danger); --card-accent:#ff9eac; padding:11px 9px 15px; }
+#game[data-outcome="correct"] .vs { color:#14230d; border-color:var(--green); background:var(--green); font-size:0; }
+#game[data-outcome="correct"] .vs::after { content:"✓"; font-size:23px; font-style:normal; }
+#game[data-outcome="incorrect"] .vs { color:#28131d; border-color:var(--danger); background:var(--danger); font-size:0; }
+#game[data-outcome="incorrect"] .vs::after { content:"×"; font-size:26px; font-style:normal; }
+.message { min-height:0; margin:12px 0 0; text-align:center; font-size:15px; }
+.message:empty { margin:0; }
+.message.good,.message.bad { padding:10px 8px; border-radius:8px; border:1px solid var(--line); background:var(--paper); }
+.message.good { color:var(--green); border-color:#547e42; }
+.message.bad { color:#ff9eac; border-color:#8c4b5c; }
+.milestone-chip { background:var(--green); color:#14230d; border-radius:5px; }
+#game[data-milestone] .arena { box-shadow:none; }
+.actions { margin:12px 0 2px; }
+.actions .primary { font-size:17px; }
+.actions .ghost { min-width:0; }
+.daily-progress { border-radius:7px; padding:7px 10px; background:#2b425a; color:var(--ink); margin:0 0 10px; }
+.competitive-setup { border:1px solid var(--line); border-radius:13px; background:var(--panel); padding:0 14px; margin-top:14px; }
+.rank-panel[aria-label="Ranked play"] h2 { font-size:22px; font-weight:900; }
+.rank-panel p { color:var(--muted); }
+.rank-controls { display:grid; grid-template-columns:1fr 1fr; }
+.rank-controls input { grid-column:1/-1; }
+.rank-controls #practice-start { grid-column:1/-1; }
+.friend-panel { border-top-color:var(--line); }
+.rank-panel.leaderboard { background:var(--panel); border:1px solid var(--line); border-radius:13px; padding:16px; }
+.leaderboard-kicker { color:var(--muted); border-bottom-color:var(--line); }
+.leaderboard .rank-heading { align-items:center; }
+.leaderboard .rank-heading h2 { font-size:clamp(22px,2.7vw,32px); letter-spacing:-.04em; }
+.board-tabs { gap:4px; padding:3px; background:var(--paper); border-radius:8px; }
+.board-tabs button, .board-tabs button+button { border:1px solid transparent; background:transparent; color:var(--muted); border-radius:6px; }
+.board-tabs button[aria-pressed="true"] { background:#2c4931; color:var(--green); border-color:#5b8550; }
+.rank-table th,.stats-table thead th { background:#263b50; color:var(--muted); }
+.rank-table td,.stats-table td { border-color:var(--line); }
+.rank-table td:last-child { color:var(--green); }
+.rank-table tbody tr:first-child td:first-child { color:#f5d375; }
+.rank-table tr.mine td { background:#253942; }
+.leaderboard .board-footnote { border-top-color:var(--line); }
+.achievement-panel,.stats-panel { border:1px solid var(--line); border-radius:15px; background:var(--panel); padding:18px; margin-top:20px; }
+.achievement-heading h2,.stats-heading h2 { font-size:clamp(25px,4vw,38px); letter-spacing:-.05em; }
+.achievement-grid { border:0; gap:9px; }
+.achievement-card { border:1px solid var(--line); border-radius:10px; background:var(--paper); }
+.achievement-card[data-state="earned"] { background:#223d30; border-color:#6b9c59; color:var(--ink); }
+.achievement-track { border:0; background:#2b425a; border-radius:99px; }
+.achievement-track span { background:var(--green); }
+.achievement-notice { background:#254331; color:var(--ink); border-radius:8px; }
+.achievement-notice button { color:var(--ink); border-color:var(--line); }
+.stats-summary,.stats-insights,.profile-scores { background:var(--line); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.stats-summary>div:first-child { background:#253f2b; color:var(--green); }
+.stats-summary>div:first-child small { color:var(--ink); }
+.stats-track { border-radius:4px; background:#2b425a; }
+.friend-player[data-winner="true"] { background:#294b32; color:var(--ink); }
+.profile-settings,.friend-players,.profile-badge,.profile-stat,#share-dialog,#profile-dialog,#recovery-dialog { border-color:var(--line); }
+#share-dialog,#profile-dialog,#recovery-dialog { border-radius:14px; }
+footer { border-top:1px solid var(--line); }
+@media (max-width:850px) { .workspace { grid-template-columns:minmax(0,1fr); gap:16px; } }
+@media (max-width:650px) {
+  main { padding:8px 10px 20px; }
+  #game,#ranked-play,#play-area,#leaderboard,#achievements,#personal-stats { scroll-margin-top:76px; }
+  header { padding:7px 9px; border-radius:9px; }
+  header .eyebrow { font-size:9px; }
+  .brand { font-size:22px; }
+  .score { padding:4px 7px; }
+  .score small { font-size:9px; }
+  .score strong { font-size:24px; }
+  .intro { min-height:152px; margin:13px 0; padding:21px 15px; }
+  .intro h1 { font-size:clamp(38px,10vw,56px); }
+  .intro::before,.intro::after { opacity:.5; }
+  .intro p { font-size:13px; }
+  .status { padding:17px 13px; }
+  .ready-actions button { min-height:53px; }
+  #game { padding:9px; margin-top:8px; }
+  .question { padding:5px 0 9px; }
+  .question strong { font-size:clamp(23px,6vw,33px); }
+  .round-timer { margin-bottom:9px; }
+  .timer-heading strong { font-size:19px; }
+  .timer-track { height:7px; }
+  .arena { gap:6px; }
+  .player,.player.challenger { padding:8px 6px 10px; }
+  #game[data-outcome="correct"] .challenger,#game[data-outcome="incorrect"] .challenger { padding:7px 5px 9px; }
+  .portrait-block .initials { width:min(100%,clamp(88px,31vw,132px)); margin:0 0 5px; }
+  .player .eyebrow { padding:2px 0 6px; font-size:9px; letter-spacing:.05em; }
+  .player h2 { font-size:clamp(18px,5.1vw,26px); margin:3px 0 9px; }
+  .player .value { font-size:clamp(30px,8vw,49px); }
+  .player .desc { font-size:9px; }
+  .vs { width:32px; height:32px; font-size:11px; }
+  #game[data-outcome="correct"] .vs::after { font-size:18px; }
+  #game[data-outcome="incorrect"] .vs::after { font-size:22px; }
+  .buttons { gap:8px; margin-top:9px; }
+  .buttons button { min-height:55px; padding:10px 4px; font-size:21px; }
+  .actions { margin-top:9px; }
+  .actions button { min-height:42px; padding:8px 12px; }
+  .auto-next-setting { font-size:12px; min-height:34px; }
+  .achievement-panel,.stats-panel { padding:12px; }
+  .leaderboard .rank-heading h2 { font-size:27px; }
+}
+@media(max-width:350px){.brand{font-size:19px}.score{padding:3px 4px}.scores{gap:3px}.player h2{font-size:17px}.rank-controls button{padding:8px 6px}}
+@media (max-height:500px) and (orientation:landscape) { header { position:static; } #game,#ranked-play,#play-area,#leaderboard,#achievements,#personal-stats { scroll-margin-top:12px; } .portrait-block .initials { width:min(100%,92px); } .question { padding:3px 0 6px; } .player h2 { margin-bottom:5px; } .player .value { font-size:32px; } .buttons button { min-height:46px; } }
+@media (prefers-reduced-motion: reduce) { button { transition:none; } button:not(:disabled):active { transform:none; } }
 </style>
 </head>
 <body>
 <main>
 <header><div><div class="eyebrow">Football edition</div><div class="brand">HIGHER<span>LOWER</span></div></div><div class="header-tools"><nav aria-label="Game navigation"><a href="#play-area">Play</a><a href="#leaderboard">Rankings</a><a href="#achievements">Badges</a><a href="#personal-stats">Stats</a></nav><div class="scores" aria-label="Scores"><div class="score"><small>Streak</small><strong id="score">0</strong></div><div class="score"><small id="best-label">Best</small><strong id="best">0</strong></div></div></div></header>
 <section class="intro"><div class="eyebrow">Premier League quiz · 2006/07 onwards</div><h1><span>Who has</span> <span>more?</span></h1><p>Pick higher or lower. Get it right to keep your streak alive. One mistake or 15 seconds without an answer ends the run.</p></section>
-<div class="workspace"><div class="play-column" id="play-area"><p id="catalogue-label" class="catalogue-label" aria-live="polite">Loading player catalogue…</p><div class="mode"><label for="mode">01 / Game mode</label><select id="mode" disabled><option value="mixed">Mixed statistics</option></select></div>
-<section id="status" class="status" role="status"><p id="load-message">Loading player statistics…</p><button id="retry" class="secondary" hidden>Try again</button><div class="ready-actions" id="ready-actions" hidden><button class="primary" id="practice-play" type="button">Play practice</button><a href="#ranked-play">Ranked &amp; challenges</a><a href="#personal-stats">My stats</a></div></section>
+<div class="workspace"><div class="play-column" id="play-area"><p id="catalogue-label" class="catalogue-label" aria-live="polite">Loading player catalogue…</p><div class="mode"><label for="mode">Practice category</label><select id="mode" disabled><option value="mixed">Mixed statistics</option></select></div>
+<section id="status" class="status" role="status"><h2>Kick off</h2><p id="load-message">Loading player statistics…</p><button id="retry" class="secondary" hidden>Try again</button><div class="ready-actions" id="ready-actions" hidden><button class="primary" id="practice-play" type="button">▶ Play practice</button><a href="#ranked-play">Ranked &amp; challenges</a><a href="#personal-stats">My stats</a></div></section>
 <section id="game" hidden aria-label="Game" tabindex="-1"><div id="daily-progress" class="daily-progress" hidden role="status"></div>
 <div class="question"><div class="eyebrow">Compare their Premier League</div><strong id="category"></strong></div>
 <div id="timer" class="round-timer" role="timer" aria-label="15 seconds remaining" hidden><div class="timer-heading"><span>TIME LEFT</span><strong id="timer-seconds">15s</strong></div><div class="timer-track" aria-hidden="true"><div id="timer-bar"></div></div></div>
@@ -371,10 +553,10 @@ footer a { grid-row: 1; grid-column: 2; color: var(--red); text-underline-offset
 </section>
 <div class="competitive-setup"><section class="rank-panel" id="ranked-play" aria-label="Ranked play"><h2>Play for the leaderboard</h2><p>Choose a public nickname. Your highest ranked streak is saved automatically. No account required.</p><div class="rank-controls"><input id="nickname" aria-label="Public nickname" autocomplete="off" maxlength="24" placeholder="Your nickname"><button id="rank-start" class="primary" disabled>Play ranked</button><button id="daily-start" class="secondary" disabled>Daily challenge</button><button id="practice-start" class="ghost" hidden>Practice instead</button></div><div class="recovery-entry"><button type="button" class="ghost" id="recovery-open">Restore existing profile</button></div><p id="rank-note" role="status">Use 2–24 letters, numbers, spaces, underscores or hyphens. Your nickname and score are public; keep personal details out of it.</p></section>
 <details class="friend-panel" id="friend-panel"><summary>Challenge a friend <span>10 questions / 1 v 1</span></summary><div class="friend-body"><p>Same questions, one attempt each. Send your invitation to a friend and compare scores once both players finish. Anyone holding the link can view the result.</p><div class="friend-controls"><button id="friend-create" class="primary" disabled>Create challenge</button><button id="friend-join" class="secondary" hidden disabled>Join / resume</button></div><div id="friend-invite" hidden><label for="friend-link">Invitation &amp; result link</label><div class="friend-controls"><input id="friend-link" readonly aria-label="Invitation link"><button id="friend-copy" class="ghost">Copy link</button><button id="friend-share" class="ghost" hidden>Share</button></div></div><p id="friend-status" role="status">Enter a nickname above to create a challenge.</p><div id="friend-result" hidden><div class="friend-result-heading"><strong id="friend-result-title">Head-to-head</strong><button class="ghost" id="friend-refresh">Refresh</button></div><div id="friend-players" class="friend-players"></div><p id="friend-expiry"></p><button id="share-friend-result" class="secondary" hidden>Share result</button></div></div></details></div>
-</div><aside class="rank-panel leaderboard" id="leaderboard" aria-label="Public leaderboard"><div class="leaderboard-kicker"><span>02 / Rankings</span><span id="board-period">All-time</span></div><div class="rank-heading"><h2>THE <br>LEADERBOARD<span class="leaderboard-dot">.</span></h2><button id="board-refresh" class="ghost">Refresh</button></div><div class="board-tabs" role="group" aria-label="Leaderboard period"><button id="board-all" class="ghost" aria-pressed="true">All-time</button><button id="board-daily" class="ghost" aria-pressed="false">Daily</button><button id="board-weekly" class="ghost" aria-pressed="false">Weekly</button><button id="board-monthly" class="ghost" aria-pressed="false">Monthly</button></div><div id="board-tag" class="rank-tag">Mixed statistics / Top 100</div><p id="board-status" role="status">Loading leaderboard…</p><table class="rank-table" id="board-table" hidden><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Best</th></tr></thead><tbody id="board-rows"></tbody></table><p class="board-footnote">Pilot edition · your best ranked streak is saved automatically.</p></aside></div>
-<section class="achievement-panel" id="achievements" aria-labelledby="achievement-heading"><div class="leaderboard-kicker"><span>03 / Trophy cabinet</span><span id="achievement-count">— / 8</span></div><div class="achievement-heading"><h2 id="achievement-heading">YOUR ACHIEVEMENTS<span class="leaderboard-dot">.</span></h2><div class="achievement-tools"><button class="ghost" id="achievement-refresh">Refresh</button><button class="secondary" id="share-badges" hidden>Share badges</button></div></div><div class="profile-settings" id="profile-settings" hidden><button id="profile-mine" class="ghost">My public profile</button><button type="button" id="recovery-manage" class="ghost">Profile recovery</button><label><input type="checkbox" id="profile-visibility"> Show badges and detailed records publicly</label><p id="profile-settings-status" role="status"></p></div><p id="achievement-status" role="status">Choose a nickname and play ranked or daily mode to begin collecting badges.</p><div id="achievement-progress" class="achievement-progress" hidden><div class="achievement-track" role="progressbar" aria-label="Achievements unlocked" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0" id="achievement-track"><span id="achievement-fill"></span></div><p id="achievement-streak"></p></div><div id="achievement-grid" class="achievement-grid" aria-label="Achievement collection"></div><p class="board-footnote">Achievements are permanent for your saved nickname. Practice games do not count.</p></section>
+</div><aside class="rank-panel leaderboard" id="leaderboard" aria-label="Public leaderboard"><div class="leaderboard-kicker"><span>Rankings</span><span id="board-period">All-time</span></div><div class="rank-heading"><h2>Leaderboard<span class="leaderboard-dot">.</span></h2><button id="board-refresh" class="ghost">Refresh</button></div><div class="board-tabs" role="group" aria-label="Leaderboard period"><button id="board-all" class="ghost" aria-pressed="true">All-time</button><button id="board-daily" class="ghost" aria-pressed="false">Daily</button><button id="board-weekly" class="ghost" aria-pressed="false">Weekly</button><button id="board-monthly" class="ghost" aria-pressed="false">Monthly</button></div><div id="board-tag" class="rank-tag">Mixed statistics / Top 100</div><p id="board-status" role="status">Loading leaderboard…</p><table class="rank-table" id="board-table" hidden><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Best</th></tr></thead><tbody id="board-rows"></tbody></table><p class="board-footnote">Pilot edition · your best ranked streak is saved automatically.</p></aside></div>
+<section class="achievement-panel" id="achievements" aria-labelledby="achievement-heading"><div class="leaderboard-kicker"><span>Trophy cabinet</span><span id="achievement-count">— / 8</span></div><div class="achievement-heading"><h2 id="achievement-heading">Your achievements<span class="leaderboard-dot">.</span></h2><div class="achievement-tools"><button class="ghost" id="achievement-refresh">Refresh</button><button class="secondary" id="share-badges" hidden>Share badges</button></div></div><div class="profile-settings" id="profile-settings" hidden><button id="profile-mine" class="ghost">My public profile</button><button type="button" id="recovery-manage" class="ghost">Profile recovery</button><label><input type="checkbox" id="profile-visibility"> Show badges and detailed records publicly</label><p id="profile-settings-status" role="status"></p></div><p id="achievement-status" role="status">Choose a nickname and play ranked or daily mode to begin collecting badges.</p><div id="achievement-progress" class="achievement-progress" hidden><div class="achievement-track" role="progressbar" aria-label="Achievements unlocked" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0" id="achievement-track"><span id="achievement-fill"></span></div><p id="achievement-streak"></p></div><div id="achievement-grid" class="achievement-grid" aria-label="Achievement collection"></div><p class="board-footnote">Achievements are permanent for your saved nickname. Practice games do not count.</p></section>
 <section class="stats-panel" id="personal-stats" aria-labelledby="stats-heading">
-<div class="stats-heading"><h2 id="stats-heading">YOUR STATISTICS<span class="leaderboard-dot">.</span></h2><div class="stats-controls"><select id="stats-scope" aria-label="Statistics mode"><option value="practice">Practice · this device</option><option value="competitive">All competitive</option><option value="ranked">Ranked</option><option value="daily">Daily challenge</option><option value="friend">Friend challenges</option></select><button class="ghost" id="stats-refresh" type="button">Refresh</button></div></div>
+<div class="stats-heading"><h2 id="stats-heading">Your statistics<span class="leaderboard-dot">.</span></h2><div class="stats-controls"><select id="stats-scope" aria-label="Statistics mode"><option value="practice">Practice · this device</option><option value="competitive">All competitive</option><option value="ranked">Ranked</option><option value="daily">Daily challenge</option><option value="friend">Friend challenges</option></select><button class="ghost" id="stats-refresh" type="button">Refresh</button></div></div>
 <p id="stats-status" role="status">No answers recorded yet.</p>
 <div id="stats-summary" class="stats-summary" hidden><div><small>Accuracy</small><strong id="stats-accuracy">—</strong></div><div><small>Questions answered</small><strong id="stats-attempted">0</strong></div><div><small>Correct</small><strong id="stats-correct">0</strong></div><div><small>Timed out</small><strong id="stats-timeouts">0</strong></div></div>
 <div id="stats-insights" hidden><div class="stats-insights"><div><small>Strongest category</small><strong id="stats-strongest">—</strong></div><div><small>Needs practice</small><strong id="stats-weakest">—</strong></div></div><p id="stats-sample-note"></p></div>
