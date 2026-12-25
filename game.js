@@ -498,29 +498,29 @@ function mount() {
     const canvas=$("share-canvas"),ctx=canvas.getContext("2d");
     if(!ctx)return false;
     const W=1080,H=1080;
-    ctx.fillStyle="#f5f1e7";ctx.fillRect(0,0,W,H);
-    ctx.fillStyle="#191916";ctx.fillRect(0,0,W,174);ctx.fillRect(0,930,W,150);
-    ctx.fillStyle="#d92e2a";ctx.fillRect(0,174,W,12);ctx.fillRect(62,235,18,150);
+    ctx.fillStyle="#172436";ctx.fillRect(0,0,W,H);
+    ctx.fillStyle="#0b1220";ctx.fillRect(0,0,W,174);ctx.fillRect(0,930,W,150);
+    ctx.fillStyle="#aefb62";ctx.fillRect(0,174,W,12);ctx.fillRect(62,235,18,150);
     const line=(text,x,y,size,colour,max=956,weight=900)=>{
       ctx.fillStyle=colour;ctx.font=weight+" "+size+"px Arial, sans-serif";ctx.textBaseline="alphabetic";
       ctx.fillText(String(text),x,y,max);
     };
-    line("HIGHERLOWER.",62,108,75,"#f5f1e7");
-    line("PREMIER LEAGUE / FOOTBALL QUIZ",64,147,24,"#f5f1e7",950,700);
-    line(card.label,106,278,35,"#d92e2a");
-    line(card.name,106,360,56,"#191916",900);
-    line(card.value,62,655,252,"#191916",956);
-    ctx.fillStyle="#191916";ctx.fillRect(62,690,956,4);
-    line(card.detail,62,760,38,"#191916");
+    line("HIGHERLOWER.",62,108,75,"#f2f6ff");
+    line("PREMIER LEAGUE / FOOTBALL QUIZ",64,147,24,"#f2f6ff",950,700);
+    line(card.label,106,278,35,"#aefb62");
+    line(card.name,106,360,56,"#f2f6ff",900);
+    line(card.value,62,655,252,"#aefb62",956);
+    ctx.fillStyle="#426079";ctx.fillRect(62,690,956,4);
+    line(card.detail,62,760,38,"#f2f6ff");
     const words=card.extra.split(" ");let row="",y=818;
     ctx.font="700 29px Arial, sans-serif";
     for(const word of words){
       const next=row?row+" "+word:word;
-      if(row&&ctx.measureText(next).width>950){line(row,62,y,29,"#191916",956,700);y+=39;row=word;}else row=next;
+      if(row&&ctx.measureText(next).width>950){line(row,62,y,29,"#b6c8da",956,700);y+=39;row=word;}else row=next;
     }
-    if(row)line(row,62,y,29,"#191916",956,700);
-    line("CAN YOU BEAT IT?",62,994,34,"#f5f1e7");
-    line(new URL(link).host,62,1040,26,"#f5f1e7",956,700);
+    if(row)line(row,62,y,29,"#b6c8da",956,700);
+    line("CAN YOU BEAT IT?",62,994,34,"#f2f6ff");
+    line(new URL(link).host,62,1040,26,"#f2f6ff",956,700);
     canvas.setAttribute("aria-label",card.label+": "+card.name+", "+card.value+". "+card.detail);
     return true;
   }
@@ -1073,7 +1073,7 @@ function mount() {
       $("mode").replaceChildren(new Option("Mixed statistics","mixed"),...metrics.map(([k,v])=>new Option(v,k)));
       $("catalogue-label").textContent=catalogueCount+" players · "+metrics.length+" categories"+(data.provisional?" · Provisional test edition":"");
       $("dataset").textContent=(data.provisional?"Provisional test catalogue":"Player catalogue")+" · "+catalogueCount+" players · 2006/07–2025/26 · practice best on this device";
-      phase="practice_ready";mode=$("mode").value;score=0;best=readBest();updateScores();$("load-message").textContent="Ready? You have 15 seconds per question. Press Play practice to begin.";$("ready-actions").hidden=false;$("practice-play").disabled=false;$("mode").disabled=false;$("rank-start").disabled=false;$("daily-start").disabled=false;$("friend-create").disabled=false;updateFriendLink();
+      phase="practice_ready";mode=$("mode").value;score=0;best=readBest();updateScores();$("load-message").textContent="15 seconds per question. One wrong answer ends your run.";$("ready-actions").hidden=false;$("practice-play").disabled=false;$("mode").disabled=false;$("rank-start").disabled=false;$("daily-start").disabled=false;$("friend-create").disabled=false;updateFriendLink();
     } catch(error) {
       catalogueCount=0;console.error(error);$("load-message").textContent="Player statistics are temporarily unavailable. Please try again.";$("retry").hidden=false;
     }
